@@ -1,0 +1,62 @@
+# Stade Municipal de Fadiouf Ndiaye – Réservations & comptabilité
+
+Application web (couleurs rouge et blanc) pour :
+
+- **réserver le terrain en ligne** par tranches horaires ;
+- **gérer la comptabilité mensuelle** (recettes, dépenses, solde, clôture) ;
+- **rendre les comptes visibles** : aux élus (accès « lecteur ») et au public (page *Transparence*).
+
+## Démarrage
+
+Prérequis : Node.js **22.13 ou plus récent** (la base SQLite est intégrée à Node, aucune autre installation).
+
+```bash
+npm install
+npm start            # http://localhost:3000
+npm run demo         # (facultatif) ajoute des données fictives pour tester
+npm test             # tests automatiques
+```
+
+Compte initial : **admin / admin123**. Changez-le tout de suite (Paramètres → Mon compte),
+ou fixez-le au premier lancement avec `ADMIN_PASSWORD=... npm start`.
+
+Variables d'environnement : `PORT` (3000), `DB_FILE` (`data/stade.db`), `ADMIN_PASSWORD`,
+`COOKIE_SECURE=1` en production derrière HTTPS.
+
+Sauvegarde : il suffit de copier le fichier `data/stade.db`.
+
+## Fonctionnalités
+
+### Côté public
+- Calendrier des disponibilités (libre / partiellement réservé / complet), jusqu'à 90 jours à l'avance.
+- 6 tranches horaires par défaut (matinée, après-midi, nocturne), tarif semaine et tarif week-end.
+- Demande de réservation : nom, téléphone, équipe, activité → **référence FN-XXXXXX**.
+- Suivi de la réservation avec la référence + le numéro de téléphone.
+- Page **Transparence** : recettes, dépenses et solde par mois et par catégorie (sans données personnelles, désactivable).
+
+### Espace gestion
+| Écran | Contenu |
+|---|---|
+| Accueil | Chiffres du mois, taux d'occupation, impayés, créneaux du jour, demandes en attente |
+| Planning | Grille de la semaine ; clic sur une case libre = réservation au guichet |
+| Réservations | Recherche et filtres ; confirmer, **encaisser** (espèces, Wave, Orange Money, Free Money, virement, chèque), annuler avec remboursement |
+| Comptabilité | Mois par mois : synthèse graphique, journal des opérations, saisie des dépenses/recettes, export CSV (Excel), impression, **clôture du mois** |
+| Bilan | Récapitulatif annuel par mois |
+| Journal | Historique de toutes les actions (qui, quoi, quand) |
+| Paramètres | Tranches horaires & tarifs, utilisateurs, nom du stade, publication des comptes |
+
+Chaque encaissement de réservation crée automatiquement une **recette** ; une annulation remboursée crée une **dépense**.
+Un mois clôturé ne peut plus être modifié (sauf réouverture par un administrateur, tracée dans le journal).
+
+### Rôles
+- **Administrateur** : tous les droits.
+- **Gestionnaire** : réservations, encaissements, saisie des opérations.
+- **Lecteur** : consultation seule de tout (maire, conseillers, contrôleur des comptes).
+
+## Structure
+```
+server/   API Express + SQLite (db.js, app.js, services.js…)
+public/   Interface (HTML/CSS/JS sans framework)
+scripts/  demo.js – données de démonstration
+test/     tests de l'API
+```

@@ -1,0 +1,19 @@
+{
+  "name": "stade-fadiouf-ndiaye",
+  "version": "1.0.0",
+  "description": "Réservation en ligne et comptabilité du Stade Municipal de Fadiouf Ndiaye",
+  "main": "server/server.js",
+  "type": "commonjs",
+  "scripts": {
+    "start": "node --no-warnings server/server.js",
+    "dev": "node --no-warnings --watch server/server.js",
+    "test": "node --no-warnings --test test/*.test.js",
+    "demo": "node --no-warnings scripts/demo.js"
+  },
+  "engines": {
+    "node": ">=22.13"
+  },
+  "dependencies": {
+    "express": "^4.21.2"
+  }
+}
