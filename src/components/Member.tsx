@@ -3,7 +3,8 @@ import { computeIndicators, goalProgress, programDay } from '../engine/indicator
 import { SLOT_LABEL, planDay, planWeek, shoppingList } from '../engine/nutrition';
 import { programUnlocked, triage } from '../engine/triage';
 import type { Profile } from '../engine/types';
-import { DAY_NAMES, PROGRAM_LABEL, weekProgram } from '../engine/workouts';
+import { DAY_NAMES, PROGRAM_LABEL, weekProgram, type SessionBlock } from '../engine/workouts';
+import { CoachDialog } from './Coach';
 import { CONDITION_LABEL, GOAL_LABEL } from './Onboarding';
 import { Card, Icon, Stat, StatusBadge, type IconName } from './ui';
 
@@ -224,8 +225,13 @@ function Nutrition({ profile }: { profile: Profile }) {
 
 function Sport({ profile }: { profile: Profile }) {
   const w = weekProgram(profile);
+  const [demo, setDemo] = useState<SessionBlock | null>(null);
   return (
     <div className="grid">
+      {demo && (
+        <CoachDialog id={demo.exercise.id} name={demo.exercise.name} cue={demo.exercise.cue}
+          prescription={demo.prescription} onClose={() => setDemo(null)} />
+      )}
       <Card title={PROGRAM_LABEL[w.type]}>
         <p className="muted">{w.sessions.length} séance(s) par semaine · {w.restDayAdvice}</p>
         {w.restrictions.length > 0 && (
@@ -238,8 +244,15 @@ function Sport({ profile }: { profile: Profile }) {
           <ol className="exercises">
             {s.blocks.map((b, i) => (
               <li key={i}>
-                <div><b>{b.exercise.name}</b> <span className="presc">{b.prescription}</span></div>
-                <small className="muted">{b.exercise.cue}{b.substitutedFor ? ` · remplace « ${b.substitutedFor} »` : ''}</small>
+                <div className="ex-row">
+                  <div>
+                    <div><b>{b.exercise.name}</b> <span className="presc">{b.prescription}</span></div>
+                    <small className="muted">{b.exercise.cue}{b.substitutedFor ? ` · remplace « ${b.substitutedFor} »` : ''}</small>
+                  </div>
+                  <button type="button" className="demo-btn" onClick={() => setDemo(b)} aria-label={`Voir le mouvement : ${b.exercise.name}`}>
+                    <Icon name="play" size={14} /> Voir
+                  </button>
+                </div>
               </li>
             ))}
           </ol>
