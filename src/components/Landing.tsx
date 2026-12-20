@@ -4,7 +4,7 @@ import { computeIndicators } from '../engine/indicators';
 import { SLOT_LABEL, planDay } from '../engine/nutrition';
 import type { Goal, Profile, Region } from '../engine/types';
 
-const DEMO_REGIONS: Region[] = ['senegal', 'west_africa', 'central_africa', 'maghreb', 'europe', 'americas', 'asia'];
+const DEMO_REGIONS: Region[] = ['senegal', 'west_africa', 'maghreb', 'europe', 'latin_america', 'middle_east', 'south_asia', 'east_asia'];
 const DEMO_GOALS: { value: Goal; label: string }[] = [
   { value: 'lose', label: 'Perdre du ventre' },
   { value: 'muscle', label: 'Prendre du muscle' },
@@ -83,20 +83,23 @@ export function Landing({ onSignup, onSignin, onDemo }: { onSignup: () => void; 
           <div className="plate-menu" key={`${region}-${goal}-${day}`}>
             <div className="plate-head">
               <h2>Ta journée</h2>
-              <p><strong>{fmt(ind.targetKcal)}</strong> kcal<span className="sep" /> <strong>{ind.proteinG} g</strong> de protéines</p>
+              <p><strong>{fmt(plan.kcal)}</strong> kcal<span className="sep" /> <strong>{plan.protein} g</strong> de protéines<span className="sep" /> <strong>{plan.fiber} g</strong> de fibres</p>
             </div>
             <ol className="meals">
               {plan.meals.map((m, i) => (
                 <li key={i} style={{ animationDelay: `${i * 70}ms` }}>
                   <span className="meal-slot">{SLOT_LABEL[m.slot]}</span>
-                  <span className="meal-dish">{m.dish.name}</span>
+                  <span className="meal-dish">
+                    {m.dish.name}
+                    <span className="meal-meta">{m.kcal} kcal<span className="sep" />{m.protein} g de protéines<span className="sep" />{m.fiber} g de fibres</span>
+                  </span>
                   <span className="meal-qty">{m.grams} g</span>
                 </li>
               ))}
             </ol>
             <div className="plate-foot">
               <button type="button" className="link-quiet" onClick={() => setDay(day + 1)}>Autre journée</button>
-              <span>Exemple pour une femme de 35 ans, 78 kg, peu active.</span>
+              <span>Exemple pour une femme de 35 ans, 78 kg, peu active (cible {fmt(ind.targetKcal)} kcal).</span>
             </div>
           </div>
         </div>

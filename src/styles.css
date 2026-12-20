@@ -391,6 +391,28 @@ footer { margin-top: 40px; text-align: center; font-size: var(--fs-xs); }
 /* Repas et séances */
 .dish { font-family: var(--serif); font-weight: 450; font-size: var(--fs-xl); line-height: 1.25; letter-spacing: -0.008em; }
 .dish + .muted { margin-top: 4px; font-size: var(--fs-sm); }
+.macros { margin-top: 16px; }
+.macro-bar { display: flex; gap: 2px; height: 6px; border-radius: 3px; overflow: hidden; }
+.macro-bar span { min-width: 2px; }
+.mb-p { background: var(--bissap); }
+.mb-c { background: var(--mil); }
+.mb-f { background: var(--indigo); }
+.macros dl { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 10px 0 0; }
+.macros dt { display: flex; align-items: center; gap: 6px; font-size: var(--fs-xs); color: var(--muted); }
+.macros dt i { width: 7px; height: 7px; border-radius: 50%; flex: none; }
+.macros dd { margin: 2px 0 0; font-weight: 600; font-variant-numeric: lining-nums tabular-nums; }
+.benefits { list-style: none; margin: 14px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.benefits li { font-size: var(--fs-xs); font-weight: 500; color: var(--auto); background: rgb(47 125 85 / 0.08); padding: 3px 9px; border-radius: 999px; }
+.plate-detail { margin-top: 12px; font-size: var(--fs-sm); }
+.plate-detail summary { cursor: pointer; color: var(--indigo); font-weight: 550; width: fit-content; }
+.plate-detail ul { list-style: none; margin: 8px 0 0; padding: 0; }
+.plate-detail li { display: flex; justify-content: space-between; gap: 12px; padding: 5px 0; border-top: 1px solid var(--hairline); }
+.plate-detail li span:last-child { color: var(--muted); font-variant-numeric: lining-nums tabular-nums; white-space: nowrap; }
+.meal-meta { display: block; margin-top: 3px; font-family: var(--sans); font-size: var(--fs-xs); color: var(--muted); font-variant-numeric: lining-nums tabular-nums; }
+.meal-meta .sep { margin: 0 7px; }
+.continents { display: grid; gap: 14px; }
+.continent { display: grid; gap: 7px; }
+.continent-label { font-size: var(--fs-xs); color: var(--muted); font-weight: 500; }
 .alts { font-size: var(--fs-sm); line-height: 1.55; color: var(--muted); margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--hairline); }
 .table-wrap { overflow-x: auto; border-radius: var(--r-lg); background: var(--surface); border: 1px solid var(--hairline); }
 .table { width: 100%; border-collapse: collapse; font-size: var(--fs-sm); line-height: 1.45; }
@@ -485,6 +507,7 @@ footer { margin-top: 40px; text-align: center; font-size: var(--fs-xs); }
   .plate-controls, .plate-menu { padding-inline: 20px; }
   .meals li { grid-template-columns: 1fr auto; row-gap: 2px; }
   .meal-slot { grid-column: 1 / -1; }
+  .macros dl { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .l-steps, .l-care, .l-plans { padding: 80px 20px 0; }
   .l-steps ol { grid-template-columns: 1fr; gap: 32px; margin-top: 40px; }
   .l-final { margin: 88px 14px 0; padding: 60px 22px; }

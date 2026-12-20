@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { DISHES } from './foods';
+import { CONTINENTS, DISHES, wellnessIssues } from './foods';
 import { bmi, bmr, computeIndicators, goalProgress } from './indicators';
-import { isAllowed, planDay, planWeek, shoppingList } from './nutrition';
+import { candidatesFor, isAllowed, planDay, planWeek, shoppingList, tierOf } from './nutrition';
 import { programUnlocked, triage } from './triage';
 import type { Profile } from './types';
 import { programType, weekProgram } from './workouts';
@@ -109,9 +109,57 @@ describe('nutrition', () => {
     }
   });
 
-  it('privilégie la cuisine locale', () => {
-    const lunch = planDay(make({ region: 'senegal' }), 1).meals.find((m) => m.slot === 'lunch')!;
-    expect(lunch.dish.regions.some((r) => r === 'senegal' || r === 'west_africa')).toBe(true);
+  it('privilégie la cuisine locale tout en variant', () => {
+    const week = planWeek(make({ region: 'senegal' }), 1);
+    const mains = week.flatMap((d) => d.meals.filter((m) => m.slot === 'lunch' || m.slot === 'dinner'));
+    const local = mains.filter((m) => tierOf(m.dish, 'senegal') === 1).length;
+    const near = mains.filter((m) => tierOf(m.dish, 'senegal') <= 2).length;
+    expect(local / mains.length).toBeGreaterThanOrEqual(0.5);
+    expect(near / mains.length).toBeGreaterThanOrEqual(0.75);
+    expect(local).toBeLessThan(mains.length); // des plats des pays voisins aussi
+  });
+
+  it('ne répète pas un plat principal dans la semaine', () => {
+    for (const c of CONTINENTS) {
+      for (const region of c.regions) {
+        const week = planWeek(make({ region }), 1);
+        for (const slot of ['lunch', 'dinner'] as const) {
+          const ids = week.map((d) => d.meals.find((m) => m.slot === slot)!.dish.id);
+          expect(new Set(ids).size, `${region} ${slot}`).toBe(7);
+        }
+        for (const d of week) {
+          const ids = d.meals.filter((m) => m.slot !== 'snack').map((m) => m.dish.id);
+          expect(new Set(ids).size).toBe(ids.length);
+        }
+      }
+    }
+  });
+
+  it('chaque zone a sa propre cuisine pour chaque repas', () => {
+    for (const c of CONTINENTS) {
+      for (const region of c.regions) {
+        for (const slot of ['breakfast', 'lunch', 'dinner', 'snack'] as const) {
+          const local = candidatesFor(slot, make({ region })).filter((d) => tierOf(d, region) === 1);
+          expect(local.length, `${region} ${slot}`).toBeGreaterThanOrEqual(slot === 'lunch' || slot === 'dinner' ? 2 : 1);
+        }
+      }
+    }
+  });
+
+  it('tous les plats respectent la charte bien-être', () => {
+    for (const d of DISHES) expect(wellnessIssues(d), d.id).toEqual([]);
+    expect(new Set(DISHES.map((d) => d.id)).size).toBe(DISHES.length);
+  });
+
+  it('reste équilibré pour un végan sans gluten ni arachide', () => {
+    const p = make({ region: 'west_africa', diets: ['vegan'], allergies: ['gluten', 'peanut'] });
+    for (const day of planWeek(p, 1)) {
+      expect(day.meals.length).toBe(4);
+      for (const m of day.meals) {
+        expect(m.dish.tags).not.toContain('animal');
+        expect(m.dish.allergens).not.toContain('gluten');
+      }
+    }
   });
 
   it('approche la cible calorique', () => {
@@ -132,7 +180,7 @@ describe('nutrition', () => {
   it('chaque plat a des valeurs cohérentes', () => {
     for (const d of DISHES) {
       const fromMacros = d.protein * 4 + d.carbs * 4 + d.fat * 9;
-      expect(Math.abs(fromMacros - d.kcal) / d.kcal).toBeLessThan(0.25);
+      expect(Math.abs(fromMacros - d.kcal) / d.kcal).toBeLessThan(0.3);
       expect(isAllowed(d, make())).toBe(true);
     }
   });

@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { computeIndicators, goalProgress, programDay } from '../engine/indicators';
-import { SLOT_LABEL, planDay, planWeek, shoppingList } from '../engine/nutrition';
+import { SLOT_LABEL, planDay, planWeek, shoppingList, type PlannedMeal } from '../engine/nutrition';
 import { programUnlocked, triage } from '../engine/triage';
 import type { Profile } from '../engine/types';
 import { DAY_NAMES, PROGRAM_LABEL, weekProgram, type SessionBlock } from '../engine/workouts';
@@ -149,6 +149,29 @@ function MealLine({ meal }: { meal?: ReturnType<typeof planDay>['meals'][number]
   return <span className="meal-line">{meal.dish.name}<small>{meal.grams} g</small></span>;
 }
 
+/** Répartition de l'énergie du repas entre protéines, glucides et lipides. */
+function Macros({ meal }: { meal: PlannedMeal }) {
+  const parts = [
+    { key: 'p', label: 'Protéines', g: meal.protein, kcal: meal.protein * 4 },
+    { key: 'c', label: 'Glucides', g: meal.carbs, kcal: meal.carbs * 4 },
+    { key: 'f', label: 'Lipides', g: meal.fat, kcal: meal.fat * 9 },
+  ];
+  const total = parts.reduce((s, x) => s + x.kcal, 0) || 1;
+  return (
+    <div className="macros">
+      <div className="macro-bar" aria-hidden="true">
+        {parts.map((x) => <span key={x.key} className={`mb-${x.key}`} style={{ flexGrow: x.kcal / total }} />)}
+      </div>
+      <dl>
+        {parts.map((x) => (
+          <div key={x.key}><dt><i className={`mb-${x.key}`} />{x.label}</dt><dd>{x.g} g</dd></div>
+        ))}
+        <div><dt>Fibres</dt><dd>{meal.fiber} g</dd></div>
+      </dl>
+    </div>
+  );
+}
+
 function Nutrition({ profile }: { profile: Profile }) {
   const [view, setView] = useState<'day' | 'week' | 'shopping'>('day');
   const day = programDay(profile);
@@ -173,14 +196,29 @@ function Nutrition({ profile }: { profile: Profile }) {
           <div className="stats">
             <Stat value={`${fmt(today.kcal)} / ${fmt(ind.targetKcal)}`} label="kcal prévues / cible" />
             <Stat value={`${today.protein} / ${ind.proteinG} g`} label="Protéines prévues / cible" />
+            <Stat value={`${today.fiber} g`} label="Fibres prévues (repère 25–30 g)" />
           </div>
           {proteinGap && (
             <p className="note">Pour atteindre ta cible de protéines, ajoute une source simple : œufs, poisson, niébé, lait caillé ou arachides (selon tes allergies).</p>
           )}
           {today.meals.map((m, i) => (
-            <Card key={i} title={<>{SLOT_LABEL[m.slot]} <small className="muted">· {m.kcal} kcal · {m.protein} g prot.</small></>}>
+            <Card key={i} title={<>{SLOT_LABEL[m.slot]} <small className="muted">{m.kcal} kcal</small></>}>
               <p className="dish">{m.dish.name}</p>
               <p className="muted">Portion : {m.grams} g</p>
+              <Macros meal={m} />
+              {m.dish.benefits.length > 0 && (
+                <ul className="benefits" aria-label="Ce que ce repas t’apporte">
+                  {m.dish.benefits.map((b) => <li key={b}>{b}</li>)}
+                </ul>
+              )}
+              <details className="plate-detail">
+                <summary>Dans l’assiette</summary>
+                <ul>
+                  {[...m.dish.plate].sort((a, b) => b.g - a.g).map((it) => (
+                    <li key={it.name}><span>{it.name.replace(/ \(.*\)$/, '')}</span><span>{Math.max(5, Math.round((it.g * m.grams) / m.dish.portionG / 5) * 5)} g</span></li>
+                  ))}
+                </ul>
+              </details>
               {m.alternatives.length > 0 && (
                 <p className="alts">Alternatives : {m.alternatives.map((a) => a.name).join(' · ')}</p>
               )}

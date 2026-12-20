@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { REGION_LABEL } from '../engine/foods';
+import { CONTINENTS, REGION_LABEL } from '../engine/foods';
 import type {
   ActivityLevel, Allergen, Condition, Diet, Equipment, Goal, Injury, Profile, Region, Sex, SportLevel,
 } from '../engine/types';
@@ -161,8 +161,15 @@ export function Onboarding({ onDone, onCancel, initialName = '', cancelLabel = '
       {step === 3 && (
         <div className="form">
           <h2>Ton alimentation</h2>
-          <Field group label="Ta cuisine du quotidien">
-            <Chips<Region> options={opts(REGION_LABEL)} value={d.region} onChange={(v) => set('region', v as Region)} />
+          <Field group label="Ta cuisine du quotidien" hint="Tes menus partent de cette cuisine, puis varient avec les pays voisins et le reste du continent.">
+            <div className="continents">
+              {CONTINENTS.map((c) => (
+                <div key={c.id} className="continent">
+                  <span className="continent-label">{c.label}</span>
+                  <Chips<Region> options={c.regions.map((r) => ({ value: r, label: REGION_LABEL[r] }))} value={d.region} onChange={(v) => set('region', v as Region)} />
+                </div>
+              ))}
+            </div>
           </Field>
           <Field group label="Régime">
             <Chips<Diet> multi options={[

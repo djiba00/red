@@ -1,4 +1,4 @@
-import { DISHES, type Dish, type MealSlot } from './foods';
+import { DISHES, continentOf, nutrientsFor, type Dish, type MealSlot } from './foods';
 import { computeIndicators } from './indicators';
 import type { Profile, Region } from './types';
 
@@ -15,17 +15,46 @@ const SLOT_SPLIT: Record<Profile['mealsPerDay'], [MealSlot, number][]> = {
   5: [['breakfast', 0.2], ['snack', 0.1], ['lunch', 0.35], ['snack', 0.1], ['dinner', 0.25]],
 };
 
-/** Régions dont la cuisine est familière à l'utilisateur. */
+/** Cuisines voisines : proposées en alternance avec la cuisine locale pour varier. */
 const NEIGHBOURS: Record<Region, Region[]> = {
-  senegal: ['senegal', 'west_africa'],
-  west_africa: ['west_africa', 'senegal'],
-  central_africa: ['central_africa', 'west_africa'],
-  maghreb: ['maghreb'],
-  europe: ['europe'],
-  americas: ['americas'],
-  asia: ['asia'],
-  international: ['international', 'europe', 'americas', 'asia'],
+  senegal: ['west_africa'],
+  west_africa: ['senegal', 'central_africa'],
+  central_africa: ['west_africa', 'east_africa'],
+  east_africa: ['central_africa', 'southern_africa'],
+  southern_africa: ['east_africa', 'central_africa'],
+  maghreb: ['mediterranean', 'middle_east'],
+  europe: ['mediterranean'],
+  mediterranean: ['europe', 'maghreb', 'middle_east'],
+  north_america: ['latin_america', 'europe'],
+  latin_america: ['caribbean', 'north_america'],
+  caribbean: ['latin_america', 'west_africa'],
+  americas: [],
+  middle_east: ['maghreb', 'mediterranean', 'south_asia'],
+  south_asia: ['middle_east', 'southeast_asia'],
+  east_asia: ['southeast_asia'],
+  southeast_asia: ['east_asia', 'south_asia'],
+  asia: [],
+  international: [],
 };
+
+/** Zones « chez soi » : les anciens choix Amériques et Asie couvrent tout le continent. */
+function homeZones(r: Region): Region[] {
+  if (r === 'americas') return ['americas', 'north_america', 'latin_america', 'caribbean'];
+  if (r === 'asia') return ['asia', 'middle_east', 'south_asia', 'east_asia', 'southeast_asia'];
+  return [r];
+}
+
+/** 1 = cuisine locale, 2 = pays voisins, 3 = même continent ou plat universel, 4 = autre continent. */
+export function tierOf(d: Dish, r: Region): 1 | 2 | 3 | 4 {
+  const home = homeZones(r);
+  if (d.regions.some((z) => home.includes(z))) return 1;
+  if (d.regions.some((z) => NEIGHBOURS[r].includes(z))) return 2;
+  const c = continentOf(r);
+  if (c !== 'world' && d.regions.some((z) => z !== 'international' && continentOf(z) === c)) return 3;
+  // Les plats « partout » passent avant ceux d'un autre continent
+  if (d.regions.includes('international')) return 3;
+  return 4;
+}
 
 export interface PlannedMeal {
   slot: MealSlot;
@@ -33,6 +62,9 @@ export interface PlannedMeal {
   grams: number;
   kcal: number;
   protein: number;
+  carbs: number;
+  fat: number;
+  fiber: number;
   alternatives: Dish[];
 }
 
@@ -41,6 +73,9 @@ export interface DayPlan {
   meals: PlannedMeal[];
   kcal: number;
   protein: number;
+  carbs: number;
+  fat: number;
+  fiber: number;
 }
 
 /** Aliment compatible avec les allergies, le régime et les refus de l'utilisateur ? */
@@ -59,27 +94,35 @@ export function isAllowed(d: Dish, p: Profile): boolean {
   return true;
 }
 
-/** Pénalité santé : plus elle est haute, moins le plat est proposé. */
-function healthPenalty(d: Dish, p: Profile): number {
+/**
+ * Pénalité santé : tous les plats respectent déjà la charte bien-être ; on écarte en plus
+ * ceux qui conviennent moins à la situation de la personne.
+ */
+export function healthPenalty(d: Dish, p: Profile): number {
+  const energy = d.kcal;
+  const carbShare = (d.carbs * 4) / energy;
+  const proteinShare = (d.protein * 4) / energy;
+  const fatShare = (d.fat * 9) / energy;
   let pen = 0;
-  if (p.conditions.includes('hypertension') && d.tags.includes('high_salt')) pen += 3;
-  if (p.conditions.includes('cholesterol') && (d.tags.includes('fried') || d.tags.includes('fatty'))) pen += 3;
-  if (p.conditions.includes('diabetes') && d.tags.includes('high_sugar')) pen += 5;
-  if (p.goal === 'lose' && (d.tags.includes('fried') || d.tags.includes('high_sugar'))) pen += 2;
-  if ((p.goal === 'muscle' || p.goal === 'performance') && d.tags.includes('high_protein')) pen -= 1;
-  // La cuisine du pays passe avant celle des pays voisins
-  if (!d.regions.includes(p.region)) pen += 1;
+  if (p.conditions.includes('diabetes') && carbShare > 0.55) pen += 2;
+  if (p.conditions.includes('diabetes') && d.slots.includes('snack') && d.plate.every((i) => i.kind === 'fruit' || i.kind === 'dairy')) pen += 1;
+  if ((p.conditions.includes('cholesterol') || p.conditions.includes('cardiovascular')) && (d.tags.includes('red_meat') || fatShare > 0.32)) pen += 2;
+  if (p.conditions.includes('kidney') && proteinShare > 0.32) pen += 2;
+  if (p.goal === 'lose' && d.kcal > 140) pen += 1;
+  if ((p.goal === 'muscle' || p.goal === 'performance') && proteinShare < 0.2) pen += 1;
+  if (p.goal === 'gain' && d.kcal < 90) pen += 1;
   return pen;
 }
 
+/** Plats autorisés pour ce créneau, du plus local au plus lointain. */
 export function candidatesFor(slot: MealSlot, p: Profile): Dish[] {
-  const familiar = NEIGHBOURS[p.region];
   const allowed = DISHES.filter((d) => d.slots.includes(slot) && isAllowed(d, p));
-  let pool = allowed.filter((d) => d.regions.some((r) => familiar.includes(r)));
-  // Repli sur des plats internationaux seulement si la cuisine locale ne suffit pas
-  if (pool.length < 2) pool = [...pool, ...allowed.filter((d) => !pool.includes(d) && d.regions.includes('international'))];
-  if (pool.length === 0) pool = allowed;
-  return [...pool].sort((a, b) => healthPenalty(a, p) - healthPenalty(b, p) || a.id.localeCompare(b.id));
+  if (allowed.length === 0) return [];
+  // On garde les plats les mieux adaptés à la santé, sans trop réduire le choix
+  const best = Math.min(...allowed.map((d) => healthPenalty(d, p)));
+  const fit = allowed.filter((d) => healthPenalty(d, p) <= best + 1);
+  const pool = fit.length >= 3 ? fit : allowed;
+  return [...pool].sort((a, b) => tierOf(a, p.region) - tierOf(b, p.region) || healthPenalty(a, p) - healthPenalty(b, p) || a.id.localeCompare(b.id));
 }
 
 function hash(s: string): number {
@@ -88,16 +131,43 @@ function hash(s: string): number {
   return h >>> 0;
 }
 
-function pick(pool: Dish[], seed: string, avoid?: string): Dish {
-  // Choix déterministe : un même profil retrouve le même menu pour un même jour
-  const n = pool.length;
-  let idx = hash(seed) % n;
-  if (pool[idx].id === avoid && n > 1) idx = (idx + 1) % n;
-  return pool[idx];
+function shuffle<T>(list: T[], seed: string): T[] {
+  return list
+    .map((x, i) => ({ x, k: hash(`${seed}:${i}`) }))
+    .sort((a, b) => a.k - b.k)
+    .map((e) => e.x);
+}
+
+/** Sur 7 jours : 4 repas de la cuisine locale, 3 venus des pays voisins ou du continent. */
+const WEEK_PATTERN = ['home', 'home', 'away', 'home', 'away', 'home', 'away'] as const;
+
+/**
+ * Menu de la semaine pour un créneau : chaque plat revient au plus une fois par semaine
+ * tant que le choix le permet. Déterministe : un même profil retrouve le même menu.
+ */
+function weekRotation(pool: Dish[], p: Profile, slotKey: string, week: number, taken = new Set<string>()): Dish[] {
+  const seed = `${p.id}:${slotKey}:${week}`;
+  // Les plats déjà prévus à un autre repas de la semaine passent en dernier
+  const last = (list: Dish[]) => [...list.filter((d) => !taken.has(d.id)), ...list.filter((d) => taken.has(d.id))];
+  const home = last(shuffle(pool.filter((d) => tierOf(d, p.region) === 1), `${seed}:h`));
+  const near = shuffle(pool.filter((d) => tierOf(d, p.region) === 2), `${seed}:n`);
+  const far = shuffle(pool.filter((d) => tierOf(d, p.region) >= 3), `${seed}:f`)
+    .sort((a, b) => tierOf(a, p.region) - tierOf(b, p.region));
+  const away = last([...near, ...far]);
+  const out: Dish[] = [];
+  let h = 0, a = 0;
+  for (const kind of WEEK_PATTERN) {
+    // Quand une liste est épuisée, on puise dans l'autre plutôt que de répéter
+    const fromHome = (kind === 'home' && h < home.length) || a >= away.length;
+    if (fromHome && h < home.length) out.push(home[h++]);
+    else if (a < away.length) out.push(away[a++]);
+    else out.push(pool[out.length % pool.length]);
+  }
+  return out;
 }
 
 const PORTION_MIN = 0.5;
-const PORTION_MAX = 2;
+const PORTION_MAX = 2.2;
 
 function portion(d: Dish, kcalTarget: number): number {
   const ratio = (kcalTarget / (d.kcal * d.portionG)) * 100;
@@ -109,33 +179,35 @@ export function planDay(p: Profile, day: number): DayPlan {
   const target = computeIndicators(p).targetKcal;
   const meals: PlannedMeal[] = [];
   const usedToday = new Set<string>();
+  const week = Math.floor((day - 1) / 7);
+  const pos = (day - 1) % 7;
+  const seen = new Map<MealSlot, number>();
 
-  SLOT_SPLIT[p.mealsPerDay].forEach(([slot, share], i) => {
+  SLOT_SPLIT[p.mealsPerDay].forEach(([slot, share]) => {
+    const n = seen.get(slot) ?? 0; // deuxième collation de la journée
+    seen.set(slot, n + 1);
     const all = candidatesFor(slot, p);
     if (all.length === 0) return;
-    const best = Math.min(...all.map((d) => healthPenalty(d, p)));
-    const preferred = all.filter((d) => healthPenalty(d, p) <= best + 0.5 && !usedToday.has(d.id));
-    const pool = preferred.length ? preferred : all;
-    const yesterday = day > 1 ? pick(pool, `${p.id}:${day - 1}:${i}`) : undefined;
-    const dish = pick(pool, `${p.id}:${day}:${i}`, yesterday?.id);
+    const taken = new Set<string>();
+    if (slot === 'dinner') for (const d of weekRotation(candidatesFor('lunch', p), p, 'lunch0', week)) taken.add(d.id);
+    const rotation = weekRotation(all, p, `${slot}${n}`, week, taken);
+    // Pas deux fois le même plat dans la journée (déjeuner et dîner partagent des plats)
+    const inWeek = new Set(rotation.map((d) => d.id));
+    const order = [rotation[pos], ...all.filter((d) => !inWeek.has(d.id)), ...rotation.slice(pos + 1), ...rotation.slice(0, pos)];
+    const dish = order.find((d) => !usedToday.has(d.id)) ?? rotation[pos];
     usedToday.add(dish.id);
     const grams = portion(dish, target * share);
     meals.push({
       slot,
       dish,
       grams,
-      kcal: Math.round((dish.kcal * grams) / 100),
-      protein: Math.round((dish.protein * grams) / 100),
-      alternatives: all.filter((d) => d.id !== dish.id).slice(0, 3),
+      ...nutrientsFor(dish, grams),
+      alternatives: all.filter((d) => d.id !== dish.id && !usedToday.has(d.id)).slice(0, 3),
     });
   });
 
-  return {
-    day,
-    meals,
-    kcal: meals.reduce((s, m) => s + m.kcal, 0),
-    protein: meals.reduce((s, m) => s + m.protein, 0),
-  };
+  const sum = (k: 'kcal' | 'protein' | 'carbs' | 'fat' | 'fiber') => meals.reduce((s, m) => s + m[k], 0);
+  return { day, meals, kcal: sum('kcal'), protein: sum('protein'), carbs: sum('carbs'), fat: sum('fat'), fiber: sum('fiber') };
 }
 
 export function planWeek(p: Profile, startDay: number): DayPlan[] {

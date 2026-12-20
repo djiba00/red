@@ -13,13 +13,27 @@ export type ActivityLevel = 'sedentary' | 'light' | 'moderate' | 'active' | 'ver
 export type SportLevel = 'none' | 'beginner' | 'intermediate' | 'advanced' | 'elite';
 
 export type Region =
+  // Afrique
   | 'senegal'
   | 'west_africa'
   | 'central_africa'
+  | 'east_africa'
+  | 'southern_africa'
   | 'maghreb'
+  // Europe
   | 'europe'
-  | 'americas'
-  | 'asia'
+  | 'mediterranean'
+  // Amériques
+  | 'north_america'
+  | 'latin_america'
+  | 'caribbean'
+  | 'americas' // ancien choix « Amériques » : couvre les trois zones
+  // Asie et Moyen-Orient
+  | 'middle_east'
+  | 'south_asia'
+  | 'east_asia'
+  | 'southeast_asia'
+  | 'asia' // ancien choix « Asie » : couvre les zones asiatiques
   | 'international';
 
 export type Diet = 'halal' | 'vegetarian' | 'vegan' | 'no_pork' | 'no_fish';
