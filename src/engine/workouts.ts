@@ -26,7 +26,7 @@ interface Exercise {
 }
 
 export const EXERCISES: Exercise[] = [
-  { id: 'walk', name: 'Marche active', category: 'cardio', highImpact: false, heavy: false, joints: [], equipment: 'none', cue: 'Pouvoir parler sans chanter : intensité modérée.' },
+  { id: 'walk', name: 'Marche active', category: 'cardio', highImpact: false, heavy: false, joints: [], equipment: 'none', cue: 'Pouvoir parler sans chanter : intensité modérée.' },
   { id: 'brisk-walk-intervals', name: 'Marche rapide fractionnée', category: 'cardio', highImpact: false, heavy: false, joints: [], equipment: 'none', cue: '2 min rapide, 1 min tranquille.' },
   { id: 'run', name: 'Course à pied', category: 'cardio', highImpact: true, heavy: false, joints: ['knee', 'ankle', 'hip'], equipment: 'none', cue: 'Allure confortable, foulée courte.' },
   { id: 'intervals', name: 'Fractionné court (30 s / 30 s)', category: 'cardio', highImpact: true, heavy: false, joints: ['knee', 'ankle'], equipment: 'none', cue: 'Effort intense puis récupération active.' },
@@ -112,7 +112,7 @@ function restrictionsFor(p: Profile): { excluded: (e: Exercise) => boolean; note
   const notes: string[] = [];
   if (noImpact) notes.push('Exercices à impact (sauts, course) remplacés par des alternatives sans impact.');
   if (noHeavy) notes.push('Pas de charges lourdes ni de blocage respiratoire.');
-  if (p.injuries.length) notes.push(`Exercices sollicitant : ${p.injuries.map(injuryLabel).join(', ')} exclus.`);
+  if (p.injuries.length) notes.push(`Exercices sollicitant : ${p.injuries.map(injuryLabel).join(', ')} exclus.`);
   return {
     notes,
     excluded: (e) =>
@@ -195,8 +195,8 @@ export function weekProgram(p: Profile): WeekProgram {
     restrictions: notes,
     restDayAdvice:
       type === 'performance'
-        ? 'Jours sans séance : récupération active (marche, mobilité), sommeil de 8 h visé.'
-        : 'Jours sans séance : 20 à 30 min de marche et quelques minutes de mobilité.',
+        ? 'Jours sans séance : récupération active (marche, mobilité), sommeil de 8 h visé.'
+        : 'Jours sans séance : 20 à 30 min de marche et quelques minutes de mobilité.',
   };
 }
 

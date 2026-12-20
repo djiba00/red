@@ -136,7 +136,7 @@ export function Onboarding({ onDone, onCancel, initialName = '', cancelLabel = '
           </label>
           {!d.healthConsent ? (
             <p className="note">
-              Sans ce consentement, Yaram ne peut pas tenir compte de ta santé : ton programme devra être validé par un
+              Sans ce consentement, Yaram ne peut pas tenir compte de ta santé : ton programme devra être validé par un
               professionnel avant d’être proposé.
             </p>
           ) : (
@@ -191,10 +191,10 @@ export function Onboarding({ onDone, onCancel, initialName = '', cancelLabel = '
               { value: 'elite', label: 'Haut niveau' },
             ]} value={d.sportLevel} onChange={(v) => set('sportLevel', v as SportLevel)} />
           </Field>
-          <Field label={`Séances par semaine : ${d.sessionsPerWeek}`}>
+          <Field label={`Séances par semaine : ${d.sessionsPerWeek}`}>
             <input type="range" min={1} max={6} value={d.sessionsPerWeek} onChange={(e) => set('sessionsPerWeek', Number(e.target.value))} />
           </Field>
-          <Field label={`Durée d’une séance : ${d.sessionMinutes} min`}>
+          <Field label={`Durée d’une séance : ${d.sessionMinutes} min`}>
             <input type="range" min={20} max={90} step={5} value={d.sessionMinutes} onChange={num('sessionMinutes')} />
           </Field>
           <Field group label="Matériel">
@@ -214,7 +214,7 @@ export function Onboarding({ onDone, onCancel, initialName = '', cancelLabel = '
               { value: 'very_active', label: 'Très physique / entraînement quotidien' },
             ]} value={d.activity} onChange={(v) => set('activity', v as ActivityLevel)} />
           </Field>
-          <Field label={`Sommeil moyen : ${d.sleepHours} h`}>
+          <Field label={`Sommeil moyen : ${d.sleepHours} h`}>
             <input type="range" min={3} max={11} step={0.5} value={d.sleepHours} onChange={num('sleepHours')} />
           </Field>
         </div>

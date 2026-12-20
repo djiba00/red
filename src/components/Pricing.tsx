@@ -26,7 +26,7 @@ export function Pricing() {
           <ul>{p.items.map((i) => <li key={i}>{i}</li>)}</ul>
         </Card>
       ))}
-      <p className="muted small">Prix indicatifs à tester. Paiement prévu : Wave, Orange Money, cartes bancaires.</p>
+      <p className="muted small">Prix indicatifs à tester. Paiement prévu : Wave, Orange Money, cartes bancaires.</p>
     </div>
   );
 }

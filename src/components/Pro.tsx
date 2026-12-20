@@ -46,7 +46,7 @@ export function Pro({ profiles, onUpdate, reviewerName = 'Dr. démo (nutritionni
             </div>
           </>
         )}
-        {t.status === 'medical_first' && <p className="note">Consultation médicale requise : aucune validation possible sur la plateforme.</p>}
+        {t.status === 'medical_first' && <p className="note">Consultation médicale requise : aucune validation possible sur la plateforme.</p>}
       </Card>
     );
   };

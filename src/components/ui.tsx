@@ -75,8 +75,27 @@ export function Field({ label, children, hint, group = false }: { label: string;
 export function Disclaimer() {
   return (
     <p className="disclaimer">
-      Yaram accompagne le bien-être : l’application ne pose pas de diagnostic, ne traite aucune maladie et ne
+      Yaram accompagne le bien-être : l’application ne pose pas de diagnostic, ne traite aucune maladie et ne
       remplace pas un médecin. Valeurs indicatives (prototype).
     </p>
+  );
+}
+
+const ICONS = {
+  home: 'M4 10.5 12 4l8 6.5V20a1 1 0 0 1-1 1h-4.5v-6h-5v6H5a1 1 0 0 1-1-1z',
+  bowl: 'M3.5 11h17a8.5 8.5 0 0 1-17 0ZM9 20h6M8.5 7.5c0-1.5 1.5-1.5 1.5-3M13.5 7.5c0-1.5 1.5-1.5 1.5-3',
+  move: 'M13.5 5.5a1.75 1.75 0 1 0 0-.01M9 21l2.5-5.5L14 17v4M7 12.5l3-3.5 4 1.5 2.5 3M11.5 15.5 10 9',
+  chart: 'M4 4v16h16M8 15l3.5-4 3 2.5L20 7',
+  heart: 'M12 20s-7.5-4.6-7.5-10A4.3 4.3 0 0 1 12 7.4 4.3 4.3 0 0 1 19.5 10c0 5.4-7.5 10-7.5 10ZM8 12.5h2.5l1-2 1.5 4 1-2H16',
+} as const;
+
+export type IconName = keyof typeof ICONS;
+
+export function Icon({ name, size = 22 }: { name: IconName; size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.6}
+      strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d={ICONS[name]} />
+    </svg>
   );
 }

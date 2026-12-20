@@ -37,7 +37,7 @@ export function Auth({ db, recovery = false, initialMode = 'signup', onBack, onP
           email, password, options: { data: { name: name.trim() }, emailRedirectTo: redirect },
         });
         if (error) throw error;
-        if (!data.session) setInfo('Compte créé ! Clique sur le lien envoyé à ' + email + ' pour l’activer.');
+        if (!data.session) setInfo('Compte créé ! Clique sur le lien envoyé à ' + email + ' pour l’activer.');
       } else if (mode === 'reset') {
         const { error } = await db.auth.resetPasswordForEmail(email, { redirectTo: redirect });
         if (error) throw error;
@@ -59,7 +59,7 @@ export function Auth({ db, recovery = false, initialMode = 'signup', onBack, onP
   const intro = {
     signin: 'Retrouve ton programme là où tu l’as laissé.',
     signup: 'Ensuite, ton bilan prend cinq minutes. Ton programme s’affiche juste après.',
-    reset: 'Indique ton e-mail : tu recevras un lien pour choisir un nouveau mot de passe.',
+    reset: 'Indique ton e-mail : tu recevras un lien pour choisir un nouveau mot de passe.',
     'new-password': '8 caractères minimum.',
   }[mode];
 
@@ -94,7 +94,7 @@ export function Auth({ db, recovery = false, initialMode = 'signup', onBack, onP
           <div className="auth-links">
             {mode === 'signin' ? (
               <>
-                <button type="button" className="link-quiet" onClick={() => setMode('signup')}>Pas encore de compte ? Inscris-toi</button>
+                <button type="button" className="link-quiet" onClick={() => setMode('signup')}>Pas encore de compte ? Inscris-toi</button>
                 <button type="button" className="link-quiet" onClick={() => setMode('reset')}>Mot de passe oublié</button>
               </>
             ) : (

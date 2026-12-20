@@ -5,16 +5,16 @@ import { programUnlocked, triage } from '../engine/triage';
 import type { Profile } from '../engine/types';
 import { DAY_NAMES, PROGRAM_LABEL, weekProgram } from '../engine/workouts';
 import { CONDITION_LABEL, GOAL_LABEL } from './Onboarding';
-import { Card, Stat, StatusBadge } from './ui';
+import { Card, Icon, Stat, StatusBadge, type IconName } from './ui';
 
 type Tab = 'dashboard' | 'nutrition' | 'sport' | 'progress' | 'health';
 
-const TABS: { id: Tab; label: string; icon: string }[] = [
-  { id: 'dashboard', label: 'Accueil', icon: '🏠' },
-  { id: 'nutrition', label: 'Nutrition', icon: '🍽️' },
-  { id: 'sport', label: 'Sport', icon: '🏃' },
-  { id: 'progress', label: 'Suivi', icon: '📈' },
-  { id: 'health', label: 'Santé', icon: '🩺' },
+const TABS: { id: Tab; label: string; icon: IconName }[] = [
+  { id: 'dashboard', label: 'Aujourd’hui', icon: 'home' },
+  { id: 'nutrition', label: 'Repas', icon: 'bowl' },
+  { id: 'sport', label: 'Séances', icon: 'move' },
+  { id: 'progress', label: 'Suivi', icon: 'chart' },
+  { id: 'health', label: 'Santé', icon: 'heart' },
 ];
 
 const fmt = (n: number) => n.toLocaleString('fr-FR');
@@ -28,8 +28,8 @@ export function Member({ profile, onUpdate }: { profile: Profile; onUpdate: (p: 
     <div className="member">
       <nav className="tabs" aria-label="Sections">
         {TABS.map((x) => (
-          <button key={x.id} type="button" className={`tab ${tab === x.id ? 'tab-on' : ''}`} onClick={() => setTab(x.id)}>
-            <span aria-hidden>{x.icon}</span> {x.label}
+          <button key={x.id} type="button" className={`tab ${tab === x.id ? 'tab-on' : ''}`} aria-current={tab === x.id ? 'page' : undefined} onClick={() => setTab(x.id)}>
+            <Icon name={x.icon} /> <span>{x.label}</span>
           </button>
         ))}
       </nav>
@@ -87,10 +87,10 @@ function Dashboard({ profile, unlocked, onGo, onUpdate }: {
       <Card className="hero">
         <div className="hero-top">
           <div>
-            <p className="muted">Bonjour, {profile.name} 👋</p>
+            <p className="muted">Bonjour {profile.name}</p>
             <StatusBadge status={t.status} />
             {profile.validation?.state === 'approved' && (
-              <p className="muted validated">✓ Programme validé par {profile.validation.by ?? 'un professionnel'}{profile.validation.note ? ` : « ${profile.validation.note} »` : ''}</p>
+              <p className="muted validated">✓ Programme validé par {profile.validation.by ?? 'un professionnel'}{profile.validation.note ? ` : « ${profile.validation.note} »` : ''}</p>
             )}
           </div>
           <div className="day-pill">Jour {day}<small>/ 90</small></div>
@@ -117,10 +117,10 @@ function Dashboard({ profile, unlocked, onGo, onUpdate }: {
       {unlocked ? (
         <Card title="Mon programme du jour">
           <ul className="timeline">
-            <li><b>Matin</b><span>{mealOf('breakfast') ? `${mealOf('breakfast')!.dish.name} · ${mealOf('breakfast')!.grams} g` : '—'}</span></li>
-            <li><b>Midi</b><span>{mealOf('lunch') ? `${mealOf('lunch')!.dish.name} · ${mealOf('lunch')!.grams} g` : '—'}</span></li>
+            <li><b>Matin</b><MealLine meal={mealOf('breakfast')} /></li>
+            <li><b>Midi</b><MealLine meal={mealOf('lunch')} /></li>
             <li><b>Après-midi</b><span>{session ? `${session.title} (${session.minutes} min)` : week?.restDayAdvice}</span></li>
-            <li><b>Soir</b><span>{mealOf('dinner') ? `${mealOf('dinner')!.dish.name} · ${mealOf('dinner')!.grams} g` : '—'}</span></li>
+            <li><b>Soir</b><MealLine meal={mealOf('dinner')} /></li>
           </ul>
           <div className="actions">
             <button type="button" className="btn-ghost" onClick={() => onGo('nutrition')}>Voir mes menus</button>
@@ -141,6 +141,11 @@ function Dashboard({ profile, unlocked, onGo, onUpdate }: {
       </Card>
     </div>
   );
+}
+
+function MealLine({ meal }: { meal?: ReturnType<typeof planDay>['meals'][number] }) {
+  if (!meal) return <span>—</span>;
+  return <span className="meal-line">{meal.dish.name}<small>{meal.grams} g</small></span>;
 }
 
 function Nutrition({ profile }: { profile: Profile }) {
@@ -169,7 +174,7 @@ function Nutrition({ profile }: { profile: Profile }) {
             <Stat value={`${today.protein} / ${ind.proteinG} g`} label="Protéines prévues / cible" />
           </div>
           {proteinGap && (
-            <p className="note">💡 Pour atteindre ta cible de protéines, ajoute une source simple : œufs, poisson, niébé, lait caillé ou arachides (selon tes allergies).</p>
+            <p className="note">Pour atteindre ta cible de protéines, ajoute une source simple : œufs, poisson, niébé, lait caillé ou arachides (selon tes allergies).</p>
           )}
           {today.meals.map((m, i) => (
             <Card key={i} title={<>{SLOT_LABEL[m.slot]} <small className="muted">· {m.kcal} kcal · {m.protein} g prot.</small></>}>
@@ -234,7 +239,7 @@ function Sport({ profile }: { profile: Profile }) {
             {s.blocks.map((b, i) => (
               <li key={i}>
                 <div><b>{b.exercise.name}</b> <span className="presc">{b.prescription}</span></div>
-                <small className="muted">{b.exercise.cue}{b.substitutedFor ? ` · remplace « ${b.substitutedFor} »` : ''}</small>
+                <small className="muted">{b.exercise.cue}{b.substitutedFor ? ` · remplace « ${b.substitutedFor} »` : ''}</small>
               </li>
             ))}
           </ol>
@@ -265,7 +270,7 @@ function Progress({ profile, onUpdate }: { profile: Profile; onUpdate: (p: Profi
         <WeightChart profile={profile} />
         <p className="muted">
           {ws.length} pesée(s) · évolution {delta > 0 ? '+' : ''}{fmt(delta)} kg
-          {ws.length >= 3 && Math.abs(ws.at(-1)!.kg - ws.at(-3)!.kg) < 0.2 && ' · palier détecté : c’est normal, garde le cap une à deux semaines.'}
+          {ws.length >= 3 && Math.abs(ws.at(-1)!.kg - ws.at(-3)!.kg) < 0.2 && ' · palier détecté : c’est normal, garde le cap une à deux semaines.'}
         </p>
       </Card>
       <Card title="Nouvelle pesée">
@@ -273,7 +278,7 @@ function Progress({ profile, onUpdate }: { profile: Profile; onUpdate: (p: Profi
           <input inputMode="decimal" placeholder="Poids du jour (kg)" value={kg} onChange={(e) => setKg(e.target.value)} />
           <button type="button" className="btn" onClick={add}>Enregistrer</button>
         </div>
-        <p className="muted">Conseil : pèse-toi le matin, à jeun, une fois par semaine.</p>
+        <p className="muted">Conseil : pèse-toi le matin, à jeun, une fois par semaine.</p>
       </Card>
     </div>
   );
@@ -310,7 +315,7 @@ function Health({ profile, onUpdate }: { profile: Profile; onUpdate: (p: Profile
       <Card title="Mon statut d’accompagnement">
         <StatusBadge status={t.status} />
         {t.reasons.length === 0 ? (
-          <p>Aucune contrainte particulière déclarée : ton programme est entièrement automatisé.</p>
+          <p>Aucune contrainte particulière déclarée : ton programme est entièrement automatisé.</p>
         ) : (
           <ul className="reasons">{t.reasons.map((r) => <li key={r.rule}><span className={`dot dot-${r.status}`} />{r.message}</li>)}</ul>
         )}

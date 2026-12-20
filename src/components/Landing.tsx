@@ -106,7 +106,7 @@ export function Landing({ onSignup, onSignin, onDemo }: { onSignup: () => void; 
         <h2 className="l-h2">Comment ça marche</h2>
         <ol>
           <li><h3>Ton bilan</h3><p>Âge, poids, objectif, santé, habitudes, niveau sportif. Cinq minutes, une seule fois.</p></li>
-          <li><h3>Le contrôle santé</h3><p>Diabète, tension, blessure ? Yaram adapte, ou fait d’abord valider ton programme par un professionnel.</p></li>
+          <li><h3>Le contrôle santé</h3><p>Diabète, tension, blessure ? Yaram adapte, ou fait d’abord valider ton programme par un professionnel.</p></li>
           <li><h3>Ton programme</h3><p>Menus de la semaine, portions, liste de courses et séances adaptées à ton corps.</p></li>
           <li><h3>Ton suivi</h3><p>Tu te pèses, Yaram ajuste. Sur 90 jours, puis pour la suite.</p></li>
         </ol>
@@ -144,21 +144,21 @@ export function Landing({ onSignup, onSignin, onDemo }: { onSignup: () => void; 
           <div className="plan-col">
             <h3>Professionnels</h3>
             <p className="plan-price">Sur devis</p>
-            <p>Nutritionnistes, coachs, clubs : suivez et validez les programmes de vos clients.</p>
+            <p>Nutritionnistes, coachs, clubs : suivez et validez les programmes de vos clients.</p>
           </div>
         </div>
         <p className="fineprint">Paiement par Wave, Orange Money ou carte. Prix de lancement indicatifs.</p>
       </section>
 
       <section className="l-final">
-        <h2 className="stretch stretch-sm">Prêt·e à commencer&nbsp;?</h2>
+        <h2 className="stretch stretch-sm">Prêt·e à commencer ?</h2>
         <button type="button" className="btn btn-large btn-light" onClick={onSignup}>Faire mon bilan gratuit</button>
       </section>
 
       <footer className="l-foot">
         <span className="wordmark wordmark-sm">Yaram</span>
         <p>
-          Yaram accompagne le bien-être : l’application ne pose pas de diagnostic, ne traite aucune maladie et ne
+          Yaram accompagne le bien-être : l’application ne pose pas de diagnostic, ne traite aucune maladie et ne
           remplace pas un médecin.
         </p>
       </footer>

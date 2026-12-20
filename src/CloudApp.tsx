@@ -39,7 +39,7 @@ export function CloudApp({ db, session }: { db: SupabaseClient; session: Session
     try {
       await task();
     } catch (e) {
-      setError(`Enregistrement impossible : ${(e as Error).message}`);
+      setError(`Enregistrement impossible : ${(e as Error).message}`);
     } finally {
       await refresh();
       setSaving(false);
@@ -49,7 +49,7 @@ export function CloudApp({ db, session }: { db: SupabaseClient; session: Session
   const updateMember = (next: Profile) => {
     const prev = profile ?? null;
     if (prev?.healthConsent && !next.healthConsent) {
-      if (!window.confirm('Retirer ton consentement supprimera tes données de santé de Yaram. Continuer ?')) return;
+      if (!window.confirm('Retirer ton consentement supprimera tes données de santé de Yaram. Continuer ?')) return;
       next = { ...next, conditions: [], allergies: [], injuries: [], medications: '' };
     }
     setProfile(next); // affichage immédiat, puis synchronisation
