@@ -496,3 +496,39 @@ export const DEMOS: Record<string, Demo> = {
 
 /** Pose de départ d'une démo (sert de référence pour l'ancrage et les accessoires). */
 export const startPose = (d: Demo) => fullPose(d.gen ? d.gen(0) : d.frames[0].pose);
+
+// ---------------------------------------------------------------------------
+// Mouvement naturel : ce qui distingue un corps d'un pantin.
+
+/** Les bras peuvent suivre le corps avec retard sauf s'ils sont en appui (sol, mur, barre, guidon). */
+export function canFollow(d: Demo) {
+  return !d.fit && d.anchor !== 'hands' && !d.props?.some((p) => p === 'bike' || p === 'wall' || p === 'barbell');
+}
+
+const near = (a: number, b: number) => Math.abs(a - b) < 3;
+
+/**
+ * Pose « vivante » à l'instant `ms` :
+ * - les bras suivent avec un léger retard (le côté éloigné un peu plus) : mouvement qui se propage ;
+ * - quand les deux côtés sont identiques, le côté éloigné est légèrement décalé, comme un vrai corps vu de profil ;
+ * - une respiration lente garde le personnage vivant pendant les maintiens.
+ */
+export function livePose(d: Demo, ms: number): { pose: Pose; frame: number; u: number } {
+  const at = poseAt(d, ms);
+  const p = { ...at.pose };
+  const standing = Math.abs(p.r) < 30;
+  if (canFollow(d)) {
+    const lagN = poseAt(d, ms - 60).pose, lagF = poseAt(d, ms - 100).pose;
+    p.sN = lagN.sN; p.eN = lagN.eN; p.sF = lagF.sF; p.eF = lagF.eF;
+    if (standing && !d.gen) {
+      if (near(p.sN, p.sF)) { p.sF -= 8; p.eF += 6; }
+      if (near(p.hN, p.hF) && near(p.kN, p.kF)) { p.hF -= 4; p.kF += 3; }
+    }
+  }
+  const breath = Math.sin((ms / 3400) * Math.PI * 2);
+  if (!d.props?.includes('bike')) {
+    if (standing) { p.t += 0.9 * breath; if (canFollow(d)) { p.sN += 1.2 * breath; p.sF += 1.2 * breath; } }
+    else p.c += 0.6 * breath;
+  }
+  return { pose: p, frame: at.frame, u: at.u };
+}

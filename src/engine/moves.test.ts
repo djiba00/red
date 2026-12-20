@@ -69,3 +69,24 @@ describe('démos animées', () => {
     }
   });
 });
+
+describe('mouvement naturel', () => {
+  it('reste continu et garde les appuis', async () => {
+    const { livePose } = await import('./moves');
+    for (const [id, d] of Object.entries(DEMOS)) {
+      let prev = livePose(d, 0).pose;
+      const total = Math.max(cycleMs(d), d.period ?? 0) + 100;
+      for (let ms = 4; ms <= total; ms += 4) {
+        const cur = livePose(d, ms).pose;
+        for (const k of ['t', 'hN', 'kN', 'hF', 'kF', 'eN', 'eF'] as const) {
+          expect(Math.abs(cur[k] - prev[k]), `${id}.${k} à ${ms} ms`).toBeLessThan(8);
+        }
+        prev = cur;
+      }
+    }
+    // pompes : les mains restent au sol malgré la respiration
+    const d = DEMOS.pushup, ref = place(startPose(d), d);
+    const sk = place(livePose(d, 1200).pose, d, ref);
+    expect(Math.max(sk.wristN.y, sk.wristF.y)).toBeCloseTo(GROUND, 0);
+  }, 30_000);
+});

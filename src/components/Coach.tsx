@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { BIKE_GEO, DEMOS, GROUND, L, cycleMs, pedal, place, startPose, poseAt, stepAt, type Demo, type Pt, type Skeleton } from '../engine/moves';
+import { BIKE_GEO, DEMOS, GROUND, L, cycleMs, livePose, pedal, place, startPose, poseAt, stepAt, type Demo, type Pt, type Skeleton } from '../engine/moves';
 import { Icon } from './ui';
 
 // Couleurs du personnage
@@ -28,44 +28,74 @@ function frameBox(demo: Demo, ref: Skeleton) {
   let minX = Infinity, maxX = -Infinity, minY = Infinity;
   const total = Math.max(cycleMs(demo), demo.period ?? 0);
   for (let ms = 0; ms < total; ms += 40) {
-    const sk = place(poseAt(demo, ms).pose, demo, ref);
+    const sk = place(livePose(demo, ms).pose, demo, ref);
     for (const p of Object.values(sk)) {
       minX = Math.min(minX, p.x); maxX = Math.max(maxX, p.x); minY = Math.min(minY, p.y);
     }
   }
   if (demo.props?.includes('bike')) { minX = Math.min(minX, ref.hip.x - 90); maxX = Math.max(maxX, ref.hip.x + 120); }
   minY = Math.min(minY - L.head - 4, ref.wristN.y - 12);
-  return { minX: minX - 26, maxX: maxX + 26, minY: minY - 8 };
+  return { minX: minX - 18, maxX: maxX + 18, minY: minY - 6 };
 }
+
+/** Segment effilé (capsule) entre a et b, de rayons ra et rb : forme d'un membre. */
+function capsule(a: Pt, b: Pt, ra: number, rb: number) {
+  const len = Math.hypot(b.x - a.x, b.y - a.y) || 0.001;
+  const d = { x: (b.x - a.x) / len, y: (b.y - a.y) / len }, n = { x: -d.y, y: d.x };
+  const f = (q: number) => q.toFixed(2);
+  return `M${f(a.x + n.x * ra)} ${f(a.y + n.y * ra)}L${f(b.x + n.x * rb)} ${f(b.y + n.y * rb)}`
+    + `A${rb} ${rb} 0 0 0 ${f(b.x - n.x * rb)} ${f(b.y - n.y * rb)}`
+    + `L${f(a.x - n.x * ra)} ${f(a.y - n.y * ra)}A${ra} ${ra} 0 0 0 ${f(a.x + n.x * ra)} ${f(a.y + n.y * ra)}Z`;
+}
+
+/** Un groupe de formes dessiné en deux passes : contour d'abord, remplissage ensuite (articulations sans couture). */
+function Part({ shapes }: { shapes: { d: string; fill: string; ink: string }[] }) {
+  return (
+    <g>
+      {shapes.map((s, i) => <path key={`o${i}`} d={s.d} fill={s.ink} stroke={s.ink} strokeWidth={2.4} strokeLinejoin="round" />)}
+      {shapes.map((s, i) => <path key={`f${i}`} d={s.d} fill={s.fill} />)}
+    </g>
+  );
+}
+
+const INK_SKIN = '#4e2f1b', INK_TOP = '#0b0c22', INK_SHORTS = '#8a6418', INK_SHOE = '#5e0f26';
+const unit = (a: Pt, b: Pt) => { const l = Math.hypot(b.x - a.x, b.y - a.y) || 1; return { x: (b.x - a.x) / l, y: (b.y - a.y) / l }; };
 
 function Arm({ sk, far }: { sk: Skeleton; far?: boolean }) {
   const elbow = far ? sk.elbowF : sk.elbowN, wrist = far ? sk.wristF : sk.wristN;
-  const skin = far ? SKIN_FAR : SKIN;
+  const skin = far ? SKIN_FAR : SKIN, top = far ? TOP_FAR : TOP;
+  const d = unit(elbow, wrist);
+  const hand = { x: wrist.x + d.x * 6, y: wrist.y + d.y * 6 };
   return (
-    <g>
-      <path d={line(elbow, wrist)} stroke={skin} strokeWidth={10} strokeLinecap="round" />
-      <path d={line(sk.shoulder, elbow)} stroke={skin} strokeWidth={11} strokeLinecap="round" />
-      {/* manche courte */}
-      <path d={line(sk.shoulder, along(sk.shoulder, elbow, 0.55))} stroke={far ? TOP_FAR : TOP} strokeWidth={13} strokeLinecap="round" />
-      <circle cx={wrist.x} cy={wrist.y} r={far ? 4.4 : 4.8} fill={skin} />
-    </g>
+    <Part shapes={[
+      { d: capsule(sk.shoulder, elbow, 6, 4.8), fill: skin, ink: INK_SKIN },
+      { d: capsule(elbow, wrist, 4.8, 3.6), fill: skin, ink: INK_SKIN },
+      { d: capsule(wrist, hand, 4.3, 4.6), fill: skin, ink: INK_SKIN },
+      { d: capsule(sk.shoulder, along(sk.shoulder, elbow, 0.5), 7.6, 6.4), fill: top, ink: INK_TOP },
+    ]} />
   );
 }
 
 function Leg({ sk, far }: { sk: Skeleton; far?: boolean }) {
   const [knee, ankle, toe] = far ? [sk.kneeF, sk.ankleF, sk.toeF] : [sk.kneeN, sk.ankleN, sk.toeN];
-  const skin = far ? SKIN_FAR : SKIN;
-  // chaussure : talon un peu en arrière de la cheville, semelle claire
-  const dir = { x: (toe.x - ankle.x) / L.foot, y: (toe.y - ankle.y) / L.foot };
-  const heel = { x: ankle.x - dir.x * 4, y: ankle.y - dir.y * 4 };
-  const sole = { x: dir.y * 3.2, y: -dir.x * 3.2 };
+  const skin = far ? SKIN_FAR : SKIN, shorts = far ? SHORTS_FAR : SHORTS;
+  const f = unit(ankle, toe);
+  const heel = { x: ankle.x - f.x * 4.5, y: ankle.y - f.y * 4.5 };
+  const tip = { x: toe.x - f.x * 1.5, y: toe.y - f.y * 1.5 };
+  // semelle : décalée du côté opposé au tibia
+  const shin = unit(knee, ankle);
+  const side = f.x * shin.y - f.y * shin.x > 0 ? 1 : -1;
+  const n = { x: -f.y * side, y: f.x * side };
+  const so = (q: Pt) => ({ x: q.x + n.x * 4.2, y: q.y + n.y * 4.2 });
   return (
-    <g opacity={far ? 0.96 : 1}>
-      <path d={line(knee, ankle)} stroke={skin} strokeWidth={11.5} strokeLinecap="round" />
-      <path d={line(sk.hip, knee)} stroke={skin} strokeWidth={14} strokeLinecap="round" />
-      <path d={line(sk.hip, along(sk.hip, knee, 0.58))} stroke={far ? SHORTS_FAR : SHORTS} strokeWidth={17} strokeLinecap="round" />
-      <path d={line(add(heel, { x: -sole.x, y: -sole.y }), add(toe, { x: -sole.x, y: -sole.y }))} stroke={SOLE} strokeWidth={3} strokeLinecap="round" />
-      <path d={line(heel, toe)} stroke={SHOE} strokeWidth={9} strokeLinecap="round" />
+    <g>
+      <Part shapes={[
+        { d: capsule(sk.hip, knee, 8.2, 5.8), fill: skin, ink: INK_SKIN },
+        { d: capsule(knee, ankle, 5.8, 3.8), fill: skin, ink: INK_SKIN },
+        { d: capsule(sk.hip, along(sk.hip, knee, 0.56), 9.6, 7.6), fill: shorts, ink: INK_SHORTS },
+        { d: capsule(heel, tip, 4.8, 4), fill: SHOE, ink: INK_SHOE },
+      ]} />
+      <path d={line(so(heel), so(tip))} stroke={SOLE} strokeWidth={2.2} strokeLinecap="round" />
     </g>
   );
 }
@@ -73,27 +103,40 @@ function Leg({ sk, far }: { sk: Skeleton; far?: boolean }) {
 type Layer = 'back' | 'mid' | 'near' | 'front';
 interface SceneCtx { id: string; demo: Demo; sk: Skeleton; ref: Skeleton; ms: number; frame: number; u: number }
 
-function Figure({ sk, slot }: { sk: Skeleton; slot: (l: Layer) => ReactNode }) {
-  const tilt = Math.atan2(sk.head.x - sk.neck.x, -(sk.head.y - sk.neck.y)) * (180 / Math.PI);
+function Figure({ sk, upright, slot }: { sk: Skeleton; upright: boolean; slot: (l: Layer) => ReactNode }) {
+  // la tête garde le regard vers l'avant quand le buste se penche (debout) ; allongé, elle suit le buste
+  const torsoTilt = Math.atan2(sk.shoulder.x - sk.hip.x, -(sk.shoulder.y - sk.hip.y)) * (180 / Math.PI);
+  const tilt = upright ? torsoTilt * 0.55 : torsoTilt;
+  const neckBase = along(sk.shoulder, sk.neck, 0.2);
+  const hd = { x: Math.sin((tilt * Math.PI) / 180), y: -Math.cos((tilt * Math.PI) / 180) };
+  const neckTop = { x: neckBase.x + hd.x * 9, y: neckBase.y + hd.y * 9 };
+  const head = { x: neckBase.x + hd.x * (9 + L.head - 2), y: neckBase.y + hd.y * (9 + L.head - 2) };
+  // buste : épaules plus larges que la taille, courbure du dos conservée
+  const torso = `M${sk.hip.x} ${sk.hip.y}Q${sk.spineCtrl.x} ${sk.spineCtrl.y} ${sk.shoulder.x} ${sk.shoulder.y}`;
   return (
-    <g strokeLinejoin="round" fill="none">
+    <g>
       {/* du plus loin au plus proche : côté éloigné, accessoire central, buste, côté proche */}
       <Arm sk={sk} far />
       <Leg sk={sk} far />
       {slot('mid')}
-      <path d={`M${sk.hip.x} ${sk.hip.y}Q${sk.spineCtrl.x} ${sk.spineCtrl.y} ${sk.shoulder.x} ${sk.shoulder.y}`}
-        stroke={TOP} strokeWidth={23} strokeLinecap="round" />
-      {/* ceinture du short */}
-      <circle cx={sk.hip.x} cy={sk.hip.y} r={9.5} fill={SHORTS} />
-      <path d={line(sk.shoulder, sk.neck)} stroke={SKIN} strokeWidth={9} strokeLinecap="round" />
-      <g transform={`translate(${sk.head.x} ${sk.head.y}) rotate(${tilt})`}>
-        <circle r={L.head} fill={SKIN} />
-        <path d="M-12 -2a12 12 0 0 1 21 -9a13 13 0 0 1 -3 4c-6 -3 -12 -1 -18 5z" fill={HAIR} />
-        <circle cx={-2.5} cy={1.5} r={2.6} fill={SKIN_FAR} />
-        <path d="M-12.5 -4.5 11.5 -7" stroke={SHOE} strokeWidth={3.2} strokeLinecap="round" />
-        <circle cx={6.5} cy={-0.5} r={1.5} fill={HAIR} />
-        <path d="M12.6 0.5q1.6 1.4 0.2 2.6" stroke={SKIN_FAR} strokeWidth={1.2} strokeLinecap="round" />
-        <path d="M5 5.2q2.6 1.4 5 -0.6" stroke={HAIR} strokeWidth={1.2} strokeLinecap="round" />
+      <g strokeLinecap="round" fill="none">
+        <path d={torso} stroke={INK_TOP} strokeWidth={24.5} />
+        <path d={capsule(sk.shoulder, neckTop, 4.6, 4.2)} fill={INK_SKIN} stroke={INK_SKIN} strokeWidth={2.4} />
+        <path d={torso} stroke={TOP} strokeWidth={21} />
+        <path d={capsule(sk.shoulder, neckTop, 4.6, 4.2)} fill={SKIN} />
+        {/* poitrine plus large que la taille */}
+        <path d={capsule(along(sk.hip, sk.shoulder, 0.55), sk.shoulder, 11, 12.4)} fill={TOP} />
+        <path d={capsule(sk.hip, along(sk.hip, sk.shoulder, 0.2), 10.6, 10.4)} fill={SHORTS} stroke={INK_SHORTS} strokeWidth={1.6} />
+      </g>
+      <g transform={`translate(${head.x.toFixed(2)} ${head.y.toFixed(2)}) rotate(${tilt.toFixed(2)})`}>
+        <circle r={L.head} fill={SKIN} stroke={INK_SKIN} strokeWidth={1.6} />
+        <path d="M-12.4 -1.5a12.6 12.6 0 0 1 21.8 -9.4a13 13 0 0 1 -3.2 4.4c-6 -3 -12.4 -1 -18.6 5z" fill={HAIR} />
+        <circle cx={-2.6} cy={1.8} r={2.7} fill={SKIN_FAR} />
+        <path d="M-12.8 -4.2 11.8 -7.2" stroke={SHOE} strokeWidth={3.4} strokeLinecap="round" />
+        <path d="M4.2 -3.6q2.4 -1.2 4.6 0" stroke={HAIR} strokeWidth={1.1} strokeLinecap="round" fill="none" />
+        <circle cx={6.6} cy={-0.6} r={1.45} fill={HAIR} />
+        <path d="M12.4 0.2q2 1.6 0.2 2.8" stroke={INK_SKIN} strokeWidth={1.2} strokeLinecap="round" fill="none" />
+        <path d="M5.2 5.4q2.6 1.4 5 -0.6" stroke={HAIR} strokeWidth={1.2} strokeLinecap="round" fill="none" />
       </g>
       {slot('near')}
       <Leg sk={sk} />
@@ -272,18 +315,18 @@ export function CoachScene({ id, ms, label }: { id: string; ms: number; label: s
   const demo = DEMOS[id];
   const ref = useMemo(() => place(startPose(demo), demo), [demo]);
   const box = useMemo(() => frameBox(demo, ref), [demo, ref]);
-  const at = poseAt(demo, ms);
+  const at = livePose(demo, ms);
   const sk = place(at.pose, demo, ref);
   const c: SceneCtx = { id, demo, sk, ref, ms, frame: at.frame, u: at.u };
   // mise à l'échelle pour que tout le mouvement tienne dans la scène
-  const scale = Math.min(1.25, (W - 20) / (box.maxX - box.minX), (FLOOR - 12) / (GROUND - box.minY));
+  const scale = Math.min(1.7, (W - 20) / (box.maxX - box.minX), (FLOOR - 12) / (GROUND - box.minY));
   const cx = (box.minX + box.maxX) / 2;
   const tx = W / 2 - cx * scale, ty = FLOOR - GROUND * scale;
   // l'ombre rétrécit quand le corps s'élève (sauts)
   const lift = Math.max(0, GROUND - Math.max(sk.ankleN.y, sk.ankleF.y, sk.toeN.y, sk.toeF.y));
   const shadowW = 34 * Math.max(0.5, 1 - lift / 90);
   return (
-    <svg className="coach-scene" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={label}>
+    <svg className="coach-scene" viewBox={`0 0 ${W} ${H}`} shapeRendering="geometricPrecision" role="img" aria-label={label}>
       <rect x={0} y={FLOOR} width={W} height={H - FLOOR} className="coach-floor" />
       <path d={`M0 ${FLOOR}H${W}`} className="coach-floor-line" />
       <g transform={`translate(${tx} ${ty}) scale(${scale})`}>
@@ -291,7 +334,7 @@ export function CoachScene({ id, ms, label }: { id: string; ms: number; label: s
           <ellipse cx={(sk.hip.x + sk.ankleN.x) / 2} cy={GROUND + 2} rx={shadowW} ry={4} className="coach-shadow" />
         )}
         <Props c={c} layer="back" />
-        <Figure sk={sk} slot={(l) => <Props c={c} layer={l} />} />
+        <Figure sk={sk} upright={Math.abs(at.pose.r) < 30} slot={(l) => <Props c={c} layer={l} />} />
         <Props c={c} layer="front" />
       </g>
     </svg>
