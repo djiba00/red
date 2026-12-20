@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEMOS, GROUND, cycleMs, fullPose, place, poseAt, stepAt } from './moves';
+import { BIKE_GEO, DEMOS, GROUND, cycleMs, pedal, place, poseAt, skeleton, startPose, stepAt } from './moves';
 import { EXERCISES } from './workouts';
 
 describe('démos animées', () => {
@@ -14,7 +14,7 @@ describe('démos animées', () => {
 
   it('les poses restent finies et dans la scène tout au long du cycle', () => {
     for (const [id, d] of Object.entries(DEMOS)) {
-      const ref = place(fullPose(d.frames[0].pose), d);
+      const ref = place(startPose(d), d);
       for (let ms = 0; ms < cycleMs(d); ms += 97) {
         const sk = place(poseAt(d, ms).pose, d, ref);
         for (const [k, p] of Object.entries(sk)) {
@@ -29,7 +29,7 @@ describe('démos animées', () => {
 
   it('en pompes, mains et pieds sont au sol', () => {
     const d = DEMOS.pushup;
-    const ref = place(fullPose(d.frames[0].pose), d);
+    const ref = place(startPose(d), d);
     for (const ms of [0, 900, 1800]) {
       const sk = place(poseAt(d, ms).pose, d, ref);
       expect(Math.max(sk.wristN.y, sk.wristF.y)).toBeCloseTo(GROUND, 0);
@@ -41,5 +41,31 @@ describe('démos animées', () => {
     const d = DEMOS.squat;
     expect(stepAt(d, poseAt(d, 100).frame)).toBe(0);
     expect(stepAt(d, poseAt(d, 2300).frame)).toBe(3);
+  });
+
+  it('le mouvement est fluide : aucune articulation ne saute d’une image à l’autre (pas de 2 ms)', () => {
+    for (const [id, d] of Object.entries(DEMOS)) {
+      const total = Math.max(cycleMs(d), d.period ?? 0) + 100;
+      let prev = poseAt(d, 0).pose;
+      for (let ms = 2; ms <= total; ms += 2) {
+        const cur = poseAt(d, ms).pose;
+        for (const k of Object.keys(cur) as (keyof typeof cur)[]) {
+          let delta = Math.abs(cur[k] - prev[k]);
+          if (k === 'sN' || k === 'sF') delta = Math.min(delta, Math.abs(360 - delta)); // un tour complet
+          expect(delta, `${id}.${k} à ${ms} ms`).toBeLessThan(5);
+        }
+        prev = cur;
+      }
+    }
+  }, 30_000);
+
+  it('à vélo, les pieds restent sur les pédales et les mains au guidon', () => {
+    const d = DEMOS.bike;
+    for (let ph = 0; ph < 1; ph += 0.05) {
+      const sk = skeleton(poseAt(d, ph * (d.period ?? 1)).pose);
+      const p = pedal(ph);
+      expect(Math.hypot(sk.ankleN.x - (p.x - 5), sk.ankleN.y - (p.y - 5))).toBeLessThan(1);
+      expect(Math.hypot(sk.wristN.x - BIKE_GEO.bar.x, sk.wristN.y - BIKE_GEO.bar.y)).toBeLessThan(1);
+    }
   });
 });

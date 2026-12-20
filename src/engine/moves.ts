@@ -18,6 +18,15 @@ export type Prop = 'chair' | 'wall' | 'box' | 'bench' | 'bar' | 'band' | 'dumbbe
 
 export interface Demo {
   frames: Frame[];
+  /** Mouvement cyclique calculé en continu (marche, vélo…) : phase 0→1 sur `period` ms. Les images clés ne servent alors qu'aux consignes. */
+  gen?: (phase: number) => Partial<Pose>;
+  period?: number;
+  /** Position de la hanche dans la scène pour l'ancrage 'fixed'. */
+  origin?: Pt;
+  /** Pointes de pied tendues dans l'axe de la jambe (nage). */
+  pointToes?: boolean;
+  /** Vitesse de défilement du sol (unités par ms), pour que les pieds ne glissent pas. */
+  groundSpeed?: number;
   anchor?: 'feet' | 'hip' | 'hands' | 'fixed';
   fit?: boolean; // bascule le corps pour que mains et pieds touchent le sol (pompes, planche…)
   props?: Prop[];
@@ -67,7 +76,38 @@ export function skeleton(p: Pose): Skeleton {
     kneeN: n.knee, ankleN: n.ankle, toeN: n.toe, kneeF: f.knee, ankleF: f.ankle, toeF: f.toe,
     elbowN: an.elbow, wristN: an.wrist, elbowF: af.elbow, wristF: af.wrist,
   };
-  return transform(sk, (q) => rotate(q, p.r));
+  const world = transform(sk, (q) => rotate(q, p.r));
+  // Pied posé à plat quand le tibia descend presque à la verticale (debout, pont, banc…)
+  for (const [knee, ankle, toe] of [['kneeN', 'ankleN', 'toeN'], ['kneeF', 'ankleF', 'toeF']] as const) {
+    const a = world[ankle], k = world[knee];
+    const fromDown = Math.atan2(a.x - k.x, a.y - k.y) * (180 / Math.PI);
+    if (Math.abs(fromDown) < 55) world[toe] = { x: a.x + L.foot, y: a.y + 1 };
+  }
+  return world;
+}
+
+const deg = (r: number) => (r * 180) / Math.PI;
+
+/** Cinématique inverse de la jambe : angles (h, k) pour amener la cheville sur `target` (repère du corps). */
+export function ikLeg(target: Pt): { h: number; k: number } {
+  const d = Math.min(Math.hypot(target.x, target.y), L.thigh + L.shin - 0.5);
+  const a = deg(Math.atan2(target.x, target.y));
+  const alpha = deg(Math.acos((L.thigh ** 2 + d * d - L.shin ** 2) / (2 * L.thigh * d)));
+  const h = a + alpha; // genou vers l'avant
+  const knee = down({ x: 0, y: 0 }, L.thigh, h);
+  return { h, k: h - deg(Math.atan2(target.x - knee.x, target.y - knee.y)) };
+}
+
+/** Cinématique inverse du bras (coude vers le bas) depuis l'épaule d'un buste penché de `t`. */
+export function ikArm(t: number, target: Pt): { s: number; e: number } {
+  const sh = { x: L.torso * Math.sin(rad(t)), y: -L.torso * Math.cos(rad(t)) };
+  const dx = target.x - sh.x, dy = target.y - sh.y;
+  const d = Math.min(Math.hypot(dx, dy), L.upper + L.fore - 0.5);
+  const a = deg(Math.atan2(dx, dy));
+  const beta = deg(Math.acos((L.upper ** 2 + d * d - L.fore ** 2) / (2 * L.upper * d)));
+  const s = a - beta;
+  const elbow = down(sh, L.upper, s);
+  return { s, e: deg(Math.atan2(target.x - elbow.x, target.y - elbow.y)) - s };
 }
 
 function rotate(q: Pt, deg: number): Pt {
@@ -105,7 +145,9 @@ export function place(p: Pose, demo: Demo, ref?: Skeleton): Skeleton {
   const sk = skeleton(pose);
   const anchor = demo.anchor ?? 'feet';
   let dx = 0, dy = 0;
-  if (anchor === 'fixed' && ref) {
+  if (anchor === 'fixed' && demo.origin) {
+    dx = demo.origin.x; dy = demo.origin.y;
+  } else if (anchor === 'fixed' && ref) {
     dx = ref.hip.x; dy = ref.hip.y;
   } else if (anchor === 'hands' && ref) {
     dx = ref.wristN.x - sk.wristN.x; dy = ref.wristN.y - sk.wristN.y;
@@ -114,21 +156,33 @@ export function place(p: Pose, demo: Demo, ref?: Skeleton): Skeleton {
     if (anchor === 'feet' && ref) dx = ref.ankleN.x - sk.ankleN.x;
     else if (anchor === 'feet') dx = -sk.ankleN.x;
   }
-  return transform(sk, (q) => ({ x: q.x + dx + pose.dx, y: q.y + dy + pose.dy }));
-}
-
-const ROTARY: (keyof Pose)[] = ['sN', 'sF'];
-export function lerpPose(a: Pose, b: Pose, u: number): Pose {
-  const out = { ...a };
-  for (const k of Object.keys(a) as (keyof Pose)[]) {
-    // les épaules tournent par le chemin le plus court (cercles de bras, nage)
-    const d = ROTARY.includes(k) ? ((((b[k] - a[k]) % 360) + 540) % 360) - 180 : b[k] - a[k];
-    out[k] = a[k] + d * u;
+  const out = transform(sk, (q) => ({ x: q.x + dx + pose.dx, y: q.y + dy + pose.dy }));
+  if (demo.pointToes) {
+    for (const [knee, ankle, toe] of [['kneeN', 'ankleN', 'toeN'], ['kneeF', 'ankleF', 'toeF']] as const) {
+      const k = out[knee], a = out[ankle], len = Math.hypot(a.x - k.x, a.y - k.y);
+      out[toe] = { x: a.x + ((a.x - k.x) / len) * L.foot, y: a.y + ((a.y - k.y) / len) * L.foot };
+    }
   }
   return out;
 }
 
-const ease = (u: number) => (u < 0.5 ? 2 * u * u : 1 - (-2 * u + 2) ** 2 / 2);
+export function lerpPose(a: Pose, b: Pose, u: number): Pose {
+  const out = { ...a };
+  for (const k of Object.keys(a) as (keyof Pose)[]) out[k] = a[k] + (b[k] - a[k]) * u;
+  return out;
+}
+
+/** Pente en une image clé : nulle aux extrêmes (le geste ralentit et repart), moyenne harmonique sinon. */
+function slope(prev: number, cur: number, next: number, dPrev: number, dNext: number) {
+  const l = (cur - prev) / dPrev, r = (next - cur) / dNext;
+  if (l * r <= 0) return 0;
+  return 2 / (1 / l + 1 / r);
+}
+
+function hermite(a: number, b: number, ma: number, mb: number, d: number, u: number) {
+  const u2 = u * u, u3 = u2 * u;
+  return (2 * u3 - 3 * u2 + 1) * a + (u3 - 2 * u2 + u) * d * ma + (-2 * u3 + 3 * u2) * b + (u3 - u2) * d * mb;
+}
 
 export function fullPose(p: Partial<Pose>): Pose {
   return { ...STAND, ...p };
@@ -139,21 +193,29 @@ export function cycleMs(d: Demo) {
 }
 
 /**
- * Pose à l'instant `ms` (en boucle). Chaque image clé est la pose atteinte à la fin de sa durée :
- * on va de l'image précédente vers elle, et sa consigne s'affiche pendant ce mouvement.
+ * Pose à l'instant `ms` (en boucle). Chaque image clé est la pose atteinte à la fin de sa durée ;
+ * sa consigne s'affiche pendant le mouvement qui y mène. L'interpolation garde une vitesse continue.
  */
-export function poseAt(d: Demo, ms: number): { pose: Pose; frame: number } {
-  const n = d.frames.length;
-  let t = ((ms % cycleMs(d)) + cycleMs(d)) % cycleMs(d);
-  for (let i = 0; i < n; i++) {
-    const f = d.frames[i];
-    if (t < f.ms || i === n - 1) {
-      const a = fullPose(d.frames[(i - 1 + n) % n].pose);
-      return { pose: lerpPose(a, fullPose(f.pose), ease(Math.min(1, t / f.ms))), frame: i };
-    }
-    t -= f.ms;
+export function poseAt(d: Demo, ms: number): { pose: Pose; frame: number; u: number } {
+  const n = d.frames.length, total = cycleMs(d);
+  let t = ((ms % total) + total) % total;
+  let i = 0;
+  for (; i < n - 1 && t >= d.frames[i].ms; i++) t -= d.frames[i].ms;
+  const u = Math.min(1, t / d.frames[i].ms);
+  if (d.gen) {
+    const period = d.period ?? total;
+    return { pose: fullPose(d.gen((((ms % period) + period) % period) / period)), frame: i, u };
   }
-  return { pose: fullPose(d.frames[0].pose), frame: 0 };
+  const at = (j: number) => fullPose(d.frames[((j % n) + n) % n].pose);
+  const dur = (j: number) => d.frames[((j % n) + n) % n].ms;
+  const A = at(i - 1), B = at(i), P0 = at(i - 2), N1 = at(i + 1);
+  const out = { ...A };
+  for (const k of Object.keys(A) as (keyof Pose)[]) {
+    const ma = slope(P0[k], A[k], B[k], dur(i - 1), dur(i));
+    const mb = slope(A[k], B[k], N1[k], dur(i), dur(i + 1));
+    out[k] = hermite(A[k], B[k], ma, mb, dur(i), u);
+  }
+  return { pose: out, frame: i, u };
 }
 
 /** Numéro de la consigne en cours : celle de la dernière image clé parlée (jusqu'à `frame`, en boucle). */
@@ -168,11 +230,6 @@ export function stepAt(d: Demo, frame: number): number {
 // ---------------------------------------------------------------------------
 // Poses de base
 
-const ARMS_SWING = (a: number, bend = 25) => ({ sN: -a, eN: bend, sF: a, eF: bend });
-const walkA = P({ hN: 24, kN: 6, hF: -20, kF: 18, ...ARMS_SWING(22) });
-const walkB = P({ hN: -20, kN: 18, hF: 24, kF: 6, ...ARMS_SWING(-22) });
-const runA = P({ t: 10, hN: 45, kN: 70, hF: -30, kF: 60, sN: -45, eN: 95, sF: 45, eF: 95, dy: -6 });
-const runB = P({ t: 10, hN: -30, kN: 60, hF: 45, kF: 70, sN: 45, eN: 95, sF: -45, eF: 95, dy: -6 });
 const SQUAT_LOW = P({ t: 38, hN: 95, kN: 120, hF: 95, kF: 120, sN: 80, eN: 0, sF: 80, eF: 0 });
 const HANG = P({ sN: 0, eN: 4, sF: 0, eF: 4 });
 const OVERHEAD = P({ sN: 180, eN: 0, sF: 178, eF: 0 });
@@ -219,55 +276,82 @@ const BUG_A = P({ ...BUG, hF: 14, kF: 0, sN: 172 });
 const BUG_B = P({ ...BUG, hN: 14, kN: 0, sF: 172 });
 const CROUCH = P({ t: 30, hN: 60, kN: 85, hF: 60, kF: 85, sN: -55, eN: 10, sF: -55, eF: 10 });
 const KNEES = P({ r: 90, hN: 90, kN: 90, hF: 90, kF: 90, sN: 90, eN: 0, sF: 90, eF: 0 });
-const BIKE = (a: number): Partial<Pose> => {
-  // pédalage : la cuisse et le genou suivent un cercle, l'autre jambe est en opposition
-  const leg = (p: number) => ({ h: 47 + 28 * Math.sin(rad(p)), k: 65 + 45 * Math.cos(rad(p)) });
-  const n = leg(a), f = leg(a + 180);
-  return { t: 32, hN: n.h, kN: n.k, hF: f.h, kF: f.k, sN: 70, eN: 10, sF: 70, eF: 10 };
-};
-const SWIM = (a: number): Partial<Pose> => ({ r: 88, sN: 180 - a, eN: 15, sF: -a, eF: 15, hN: a % 180 ? -8 : 8, hF: a % 180 ? 8 : -8 });
-const KNEE_UP = (near: boolean): Partial<Pose> => (near
-  ? { hN: 85, kN: 95, hF: -2, kF: 4, sN: -40, eN: 90, sF: 40, eF: 90, dy: -8 }
-  : { hN: -2, kN: 4, hF: 85, kF: 95, sN: 40, eN: 90, sF: -40, eF: 90, dy: -8 });
 const BALANCE = P({ hN: 70, kN: 85, sN: 80, eN: 0, sF: 70, eF: 0 });
 const FOLD = P({ t: 78, c: 5, hN: -6, hF: -6, sN: 8, eN: 0, sF: 8, eF: 0 });
-const runFast = (a: Partial<Pose>) => ({ ...a, t: 22, hN: a === runA ? 70 : -40, hF: a === runA ? -40 : 70 });
+
+
+// ---------------------------------------------------------------------------
+// Mouvements cycliques calculés en continu (aucun à-coup)
+
+const TAU = Math.PI * 2;
+const pos = (x: number) => Math.max(0, x);
+
+/** Marche / course : amplitude de hanche, flexion de genou en phase d'oscillation, bras opposés. */
+function gait(o: { amp: number; knee: number; lean: number; arm: number; elbow: number; flight: number; base?: number }) {
+  return (ph: number): Partial<Pose> => {
+    const th = ph * TAU, s = Math.sin(th);
+    // le genou se plie pendant que la jambe revient vers l'avant, puis se tend avant de poser le pied
+    const kneeOf = (a: number) => (o.base ?? 4) + o.knee * pos(Math.sin(a - 0.9)) ** 1.4;
+    return {
+      t: o.lean,
+      hN: o.amp * s, kN: kneeOf(th + Math.PI / 2),
+      hF: -o.amp * s, kF: kneeOf(th + Math.PI / 2 + Math.PI),
+      sN: -o.arm * s, eN: o.elbow, sF: o.arm * s, eF: o.elbow,
+      dy: -o.flight * s * s,
+    };
+  };
+}
+
+const WALK = gait({ amp: 21, knee: 42, lean: 3, arm: 18, elbow: 18, flight: 0 });
+const BRISK = gait({ amp: 25, knee: 48, lean: 5, arm: 34, elbow: 82, flight: 0 });
+const RUN = gait({ amp: 36, knee: 95, lean: 11, arm: 40, elbow: 92, flight: 7, base: 14 });
+const SPRINT = gait({ amp: 50, knee: 115, lean: 20, arm: 55, elbow: 88, flight: 10, base: 16 });
+
+/** Vélo : le pédalier tourne, les jambes suivent les pédales, les mains restent au guidon. */
+export const BIKE_GEO = { crank: { x: 18, y: 60 }, crankR: 17, bar: { x: 72, y: -26 }, lean: 30 };
+export function pedal(ph: number, far = false): Pt {
+  const a = ph * TAU + (far ? Math.PI : 0);
+  return { x: BIKE_GEO.crank.x + BIKE_GEO.crankR * Math.sin(a), y: BIKE_GEO.crank.y - BIKE_GEO.crankR * Math.cos(a) };
+}
+function BIKE_GEN(ph: number): Partial<Pose> {
+  const foot = (p: Pt) => ikLeg({ x: p.x - 5, y: p.y - 5 });
+  const n = foot(pedal(ph)), f = foot(pedal(ph, true));
+  const arm = ikArm(BIKE_GEO.lean, BIKE_GEO.bar);
+  return { t: BIKE_GEO.lean, hN: n.h, kN: n.k, hF: f.h, kF: f.k, sN: arm.s, eN: arm.e, sF: arm.s, eF: arm.e };
+}
+
+/** Crawl : les bras tournent en continu, le coude se plie au retour au-dessus de l'eau. */
+function SWIM_GEN(ph: number): Partial<Pose> {
+  const sN = 180 - ph * 360, sF = sN - 180;
+  const bend = (s: number) => 55 * pos(Math.sin(rad(-s))); // coude plié quand le bras revient par-dessus
+  const kick = Math.sin(ph * TAU * 3);
+  return { r: 86, sN, eN: bend(sN), sF, eF: bend(sF), hN: 7 * kick, kN: 12 + 6 * kick, hF: -7 * kick, kF: 12 - 6 * kick };
+}
+
+function KNEES_GEN(ph: number): Partial<Pose> {
+  const s = Math.sin(ph * TAU);
+  return {
+    t: 2, hN: 88 * pos(s) ** 0.8, kN: 4 + 96 * pos(s) ** 0.8, hF: 88 * pos(-s) ** 0.8, kF: 4 + 96 * pos(-s) ** 0.8,
+    sN: -42 * s, eN: 90, sF: 42 * s, eF: 90, dy: -5 * Math.abs(s),
+  };
+}
+
+function CIRCLES_GEN(ph: number): Partial<Pose> {
+  const a = ph * 360;
+  return { sN: a, eN: 4, sF: a - 8, eF: 4, t: -2 * Math.sin(rad(a)) };
+}
+
+/** Consignes seules, pour une démo calculée en continu. */
+const says = (ms: number, ...lines: string[]): F[] => lines.map((l) => [{}, ms, l]);
 
 /** Démo d'un exercice, retrouvée par l'identifiant du moteur de séances. */
 export const DEMOS: Record<string, Demo> = {
-  walk: demo([
-    [walkA, 520, 'Regard droit devant, épaules relâchées'], [walkB, 520],
-    [walkA, 520, 'Pose le talon puis déroule le pied'], [walkB, 520],
-    [walkA, 520, 'Balance les bras en opposition aux jambes'], [walkB, 520],
-  ], { anchor: 'hip', props: ['track'] }),
-  'brisk-walk-intervals': demo([
-    [{ ...walkA, hN: 28, hF: -24, sN: -35, eN: 80, sF: 35, eF: 80 }, 400, 'Deux minutes à allure rapide'],
-    [{ ...walkB, hN: -24, hF: 28, sN: 35, eN: 80, sF: -35, eF: 80 }, 400],
-    [{ ...walkA, hN: 28, hF: -24, sN: -35, eN: 80, sF: 35, eF: 80 }, 400, 'Bras pliés, ils rythment le pas'],
-    [{ ...walkB, hN: -24, hF: 28, sN: 35, eN: 80, sF: -35, eF: 80 }, 400],
-    [walkA, 600, 'Puis une minute tranquille pour récupérer'], [walkB, 600],
-  ], { anchor: 'hip', props: ['track'] }),
-  run: demo([
-    [runA, 340, 'Buste légèrement penché vers l’avant'], [runB, 340],
-    [runA, 340, 'Foulée courte, pied sous le bassin'], [runB, 340],
-    [runA, 340, 'Coudes à 90°, mains détendues'], [runB, 340],
-  ], { anchor: 'hip', props: ['track'] }),
-  intervals: demo([
-    [{ ...runA, t: 16 }, 260, '30 secondes d’effort intense'], [{ ...runB, t: 16 }, 260],
-    [{ ...runA, t: 16 }, 260], [{ ...runB, t: 16 }, 260],
-    [{ ...runA, hN: 30, kN: 50, hF: -20, kF: 45 }, 480, 'Puis 30 secondes en trottinant'],
-    [{ ...runB, hN: -20, kN: 45, hF: 30, kF: 50 }, 480, 'Respire, et recommence'],
-  ], { anchor: 'hip', props: ['track'] }),
-  bike: demo([
-    [BIKE(0), 220, 'Selle à hauteur de hanche'], [BIKE(90), 220], [BIKE(180), 220], [BIKE(270), 220],
-    [BIKE(0), 220, 'Pédale de façon régulière'], [BIKE(90), 220], [BIKE(180), 220], [BIKE(270), 220],
-    [BIKE(0), 220, 'Genou légèrement fléchi en bas'], [BIKE(90), 220], [BIKE(180), 220], [BIKE(270), 220],
-  ], { anchor: 'fixed', props: ['bike'] }),
-  swim: demo([
-    [SWIM(0), 600, 'Allongé sur l’eau, regard vers le fond'], [SWIM(90), 600],
-    [SWIM(180), 600, 'Un bras après l’autre, loin devant'], [SWIM(270), 600],
-    [SWIM(0), 600, 'Petits battements de jambes réguliers'], [SWIM(90), 600], [SWIM(180), 600], [SWIM(270), 600],
-  ], { anchor: 'fixed', props: ['water'] }),
+  walk: demo(says(2200, 'Regard droit devant, épaules relâchées', 'Pose le talon puis déroule le pied', 'Balance les bras en opposition aux jambes'), { gen: WALK, period: 1150, anchor: 'hip', props: ['track'], groundSpeed: 0.115 }),
+  'brisk-walk-intervals': demo(says(2200, 'Deux minutes à allure rapide', 'Bras pliés, ils rythment le pas', 'Puis une minute tranquille pour récupérer'), { gen: BRISK, period: 900, anchor: 'hip', props: ['track'], groundSpeed: 0.17 }),
+  run: demo(says(2100, 'Buste légèrement penché vers l’avant', 'Foulée courte, pied sous le bassin', 'Coudes à 90°, mains détendues'), { gen: RUN, period: 700, anchor: 'hip', props: ['track'], groundSpeed: 0.3 }),
+  intervals: demo(says(2100, '30 secondes d’effort intense', 'Puis 30 secondes en trottinant', 'Respire, et recommence'), { gen: RUN, period: 600, anchor: 'hip', props: ['track'], groundSpeed: 0.35 }),
+  bike: demo(says(2400, 'Selle à hauteur de hanche', 'Pédale de façon régulière', 'Genou légèrement fléchi en bas'), { gen: BIKE_GEN, period: 1100, anchor: 'fixed', origin: { x: -18, y: -84 }, props: ['bike', 'track'], groundSpeed: 0.2 }),
+  swim: demo(says(2400, 'Allongé sur l’eau, regard vers le fond', 'Un bras après l’autre, loin devant', 'Petits battements de jambes réguliers'), { gen: SWIM_GEN, period: 2000, anchor: 'fixed', origin: { x: 0, y: -46 }, props: ['water'], pointToes: true }),
   'chair-squat': demo([
     [STAND, 800, 'Debout devant la chaise, pieds écartés'],
     [SIT, 1700, 'Assieds-toi lentement, bras devant'],
@@ -383,28 +467,15 @@ export const DEMOS: Record<string, Demo> = {
     [{ dx: 66, dy: -40 }, 900],
     [STAND, 1000, 'Redescends en marchant, sans sauter'],
   ], { props: ['box'] }),
-  sprint: demo([
-    [runFast(runA), 230, 'Penché vers l’avant au départ'], [runFast(runB), 230],
-    [runFast(runA), 230, 'Genoux hauts, bras puissants'], [runFast(runB), 230],
-    [runFast(runA), 230, 'Récupère complètement entre deux sprints'], [runFast(runB), 230],
-  ], { anchor: 'hip', props: ['track'] }),
+  sprint: demo(says(1800, 'Penché vers l’avant au départ', 'Genoux hauts, bras puissants', 'Récupère complètement entre deux sprints'), { gen: SPRINT, period: 520, anchor: 'hip', props: ['track'], groundSpeed: 0.55 }),
   'med-ball': demo([
     [{ sN: 40, eN: 110, sF: 40, eF: 110 }, 800, 'Ballon contre la poitrine'],
     [{ t: -8, ...OVERHEAD }, 700, 'Monte-le au-dessus de la tête'],
     [{ t: 50, hN: 40, kN: 55, hF: 40, kF: 55, sN: 60, eN: 0, sF: 60, eF: 0 }, 350, 'Lance-le au sol avec force'],
     [{ sN: 40, eN: 110, sF: 40, eF: 110 }, 1000, 'Rattrape-le en contrôlant'],
   ], { props: ['ball'] }),
-  skipping: demo([
-    [KNEE_UP(true), 260, 'Sur l’avant du pied'], [KNEE_UP(false), 260],
-    [KNEE_UP(true), 260, 'Monte le genou à hauteur de hanche'], [KNEE_UP(false), 260],
-    [KNEE_UP(true), 260, 'Alterne vite, bras en rythme'], [KNEE_UP(false), 260],
-  ], { anchor: 'hip' }),
-  'mobility-flow': demo([
-    [{ sN: 90, eN: 0, sF: 90, eF: 0 }, 700, 'Grands cercles de bras, lents'],
-    [{ sN: 180, eN: 0, sF: 180, eF: 0 }, 700],
-    [{ sN: 270, eN: 0, sF: 270, eF: 0 }, 700, 'Accompagne avec la respiration'],
-    [{ sN: 0, eN: 0, sF: 0, eF: 0 }, 700, 'Sans douleur : réduis l’amplitude si besoin'],
-  ]),
+  skipping: demo(says(1800, 'Sur l’avant du pied', 'Monte le genou à hauteur de hanche', 'Alterne vite, bras en rythme'), { gen: KNEES_GEN, period: 620, anchor: 'hip' }),
+  'mobility-flow': demo(says(2600, 'Grands cercles de bras, lents', 'Accompagne avec la respiration', 'Sans douleur : réduis l’amplitude si besoin'), { gen: CIRCLES_GEN, period: 2600 }),
   balance: demo([
     [BALANCE, 1400, 'Près d’une chaise pour te rattraper'],
     [{ ...BALANCE, t: 3, sN: 84 }, 1400, 'Lève un genou, tiens 20 secondes'],
@@ -418,7 +489,10 @@ export const DEMOS: Record<string, Demo> = {
   ]),
   'cat-cow': demo([
     [KNEES, 900, 'À quatre pattes, mains sous les épaules'],
-    [{ ...KNEES, c: -9 }, 1500, 'Inspire : creuse le dos, regard devant'],
-    [{ ...KNEES, c: 12 }, 1500, 'Expire : arrondis le dos, menton rentré'],
-  ], { fit: true }),
+    [{ ...KNEES, c: -9 }, 1500, 'Inspire : creuse le dos, regard devant'],
+    [{ ...KNEES, c: 12 }, 1500, 'Expire : arrondis le dos, menton rentré'],
+  ], { fit: true, pointToes: true }),
 };
+
+/** Pose de départ d'une démo (sert de référence pour l'ancrage et les accessoires). */
+export const startPose = (d: Demo) => fullPose(d.gen ? d.gen(0) : d.frames[0].pose);
