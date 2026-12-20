@@ -5,7 +5,9 @@ import type { Profile } from '../engine/types';
 import { CONDITION_LABEL, GOAL_LABEL } from './Onboarding';
 import { Card, StatusBadge } from './ui';
 
-export function Pro({ profiles, onUpdate }: { profiles: Profile[]; onUpdate: (p: Profile) => void }) {
+export function Pro({ profiles, onUpdate, reviewerName = 'Dr. démo (nutritionniste)' }: {
+  profiles: Profile[]; onUpdate: (p: Profile) => void; reviewerName?: string;
+}) {
   const [notes, setNotes] = useState<Record<string, string>>({});
   const flagged = profiles
     .map((p) => ({ p, t: triage(p) }))
@@ -16,7 +18,7 @@ export function Pro({ profiles, onUpdate }: { profiles: Profile[]; onUpdate: (p:
   const decide = (p: Profile, state: 'approved' | 'rejected') =>
     onUpdate({
       ...p,
-      validation: { state, by: 'Dr. démo (nutritionniste)', note: notes[p.id] ?? '', at: new Date().toISOString() },
+      validation: { state, by: reviewerName, note: notes[p.id] ?? '', at: new Date().toISOString() },
     });
 
   const row = ({ p, t }: (typeof flagged)[number], actionable: boolean) => {

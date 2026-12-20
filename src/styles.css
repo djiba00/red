@@ -163,3 +163,11 @@ input[type='range'] { width: 100%; accent-color: var(--primary); }
 
 footer { margin-top: 28px; text-align: center; }
 .disclaimer { font-size: 0.8rem; color: var(--muted); max-width: 560px; margin: 0 auto 8px; }
+
+/* Authentification */
+.auth { display: grid; gap: 16px; }
+.auth form { max-width: 460px; width: 100%; margin: 0 auto; }
+.auth-links { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.center { text-align: center; }
+.error { background: #fde2e0; color: var(--medical); border-radius: 10px; padding: 10px 12px; margin: 0 0 12px; }
+.demo-pill { display: inline-block; margin-bottom: 12px; background: rgb(255 255 255 / 0.16); color: #fff; }

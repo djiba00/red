@@ -51,9 +51,11 @@ const initial: Draft = {
   medications: '', healthConsent: false,
 };
 
-export function Onboarding({ onDone, onCancel }: { onDone: (p: Profile) => void; onCancel: () => void }) {
+export function Onboarding({ onDone, onCancel, initialName = '', cancelLabel = 'Annuler' }: {
+  onDone: (p: Profile) => void; onCancel: () => void; initialName?: string; cancelLabel?: string;
+}) {
   const [step, setStep] = useState(0);
-  const [d, setD] = useState<Draft>(initial);
+  const [d, setD] = useState<Draft>({ ...initial, name: initialName });
   const [refused, setRefused] = useState('');
   const set = <K extends keyof Draft>(k: K, v: Draft[K]) => setD((prev) => ({ ...prev, [k]: v }));
   const num = (k: 'age' | 'heightCm' | 'weightKg' | 'waistCm' | 'targetWeightKg' | 'sleepHours' | 'sessionMinutes') =>
@@ -73,6 +75,7 @@ export function Onboarding({ onDone, onCancel }: { onDone: (p: Profile) => void;
     const now = new Date();
     onDone({
       ...d,
+      ...(d.healthConsent ? {} : { conditions: [], allergies: [], injuries: [], medications: '' }),
       refusedFoods: refused.split(',').map((s) => s.trim()).filter(Boolean),
       id: `u-${now.getTime()}`,
       createdAt: now.toISOString(),
@@ -131,6 +134,13 @@ export function Onboarding({ onDone, onCancel }: { onDone: (p: Profile) => void;
               peux retirer ce consentement à tout moment.
             </span>
           </label>
+          {!d.healthConsent ? (
+            <p className="note">
+              Sans ce consentement, Yaram ne peut pas tenir compte de ta santé : ton programme devra être validé par un
+              professionnel avant d’être proposé.
+            </p>
+          ) : (
+          <>
           <Field group label="Maladies ou symptômes">
             <Chips<Condition> multi options={opts(CONDITION_LABEL)} value={d.conditions} onChange={(v) => set('conditions', v as Condition[])} />
           </Field>
@@ -143,6 +153,8 @@ export function Onboarding({ onDone, onCancel }: { onDone: (p: Profile) => void;
           <Field label="Traitements en cours" hint="Facultatif">
             <input value={d.medications} onChange={(e) => set('medications', e.target.value)} />
           </Field>
+          </>
+          )}
         </div>
       )}
 
@@ -210,7 +222,7 @@ export function Onboarding({ onDone, onCancel }: { onDone: (p: Profile) => void;
 
       <div className="nav">
         <button type="button" className="btn-ghost" onClick={step === 0 ? onCancel : () => setStep(step - 1)}>
-          {step === 0 ? 'Annuler' : 'Retour'}
+          {step === 0 ? cancelLabel : 'Retour'}
         </button>
         {step < STEPS.length - 1 ? (
           <button type="button" className="btn" disabled={!valid} onClick={() => setStep(step + 1)}>Continuer</button>
