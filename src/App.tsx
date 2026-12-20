@@ -9,7 +9,7 @@ import { supabase } from './supabase';
 export default function App() {
   const [session, setSession] = useState<Session | null | undefined>(supabase ? undefined : null);
   const [recovery, setRecovery] = useState(false);
-  const [demo, setDemo] = useState(!supabase);
+  const [demo, setDemo] = useState(false);
   const [authMode, setAuthMode] = useState<'signin' | 'signup' | null>(null);
 
   useEffect(() => {
@@ -22,7 +22,12 @@ export default function App() {
     return () => data.subscription.unsubscribe();
   }, []);
 
-  if (demo || !supabase) return <DemoApp onExit={supabase ? () => setDemo(false) : undefined} />;
+  if (demo) return <DemoApp onExit={() => setDemo(false)} />;
+  // Sans Supabase configuré (vitrine hors ligne) : accueil, puis tous les boutons mènent à la démo.
+  if (!supabase) {
+    const open = () => setDemo(true);
+    return <Landing onSignup={open} onSignin={open} onDemo={open} />;
+  }
   if (session === undefined) return <p className="muted center">Chargement…</p>;
   if (recovery || (!session && authMode)) {
     return (
