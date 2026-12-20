@@ -11,10 +11,10 @@ const ERRORS: Record<string, string> = {
 };
 const translate = (m: string) => ERRORS[m] ?? (m.includes('Password') ? 'Mot de passe trop faible (8 caractères minimum).' : m);
 
-export function Auth({ db, recovery = false, onDemo, onPasswordSet }: {
-  db: SupabaseClient; recovery?: boolean; onDemo: () => void; onPasswordSet?: () => void;
+export function Auth({ db, recovery = false, initialMode = 'signup', onBack, onPasswordSet }: {
+  db: SupabaseClient; recovery?: boolean; initialMode?: 'signin' | 'signup'; onBack?: () => void; onPasswordSet?: () => void;
 }) {
-  const [mode, setMode] = useState<Mode>(recovery ? 'new-password' : 'signin');
+  const [mode, setMode] = useState<Mode>(recovery ? 'new-password' : initialMode);
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -54,17 +54,23 @@ export function Auth({ db, recovery = false, onDemo, onPasswordSet }: {
     }
   };
 
-  const title = { signin: 'Connexion', signup: 'Créer mon compte', reset: 'Mot de passe oublié', 'new-password': 'Nouveau mot de passe' }[mode];
+  const title = { signin: 'Content de te revoir', signup: 'Crée ton compte', reset: 'Mot de passe oublié', 'new-password': 'Choisis un nouveau mot de passe' }[mode];
+  const action = { signin: 'Se connecter', signup: 'Créer mon compte', reset: 'Recevoir le lien', 'new-password': 'Enregistrer le mot de passe' }[mode];
+  const intro = {
+    signin: 'Retrouve ton programme là où tu l’as laissé.',
+    signup: 'Ensuite, ton bilan prend cinq minutes. Ton programme s’affiche juste après.',
+    reset: 'Indique ton e-mail : tu recevras un lien pour choisir un nouveau mot de passe.',
+    'new-password': '8 caractères minimum.',
+  }[mode];
 
   return (
     <div className="auth">
-      <section className="intro">
-        <h1>Mon programme.<br />Mon corps.<br /><span>Mes résultats.</span></h1>
-        <p>Nutrition avec la cuisine que tu connais, sport adapté à ton niveau, suivi intelligent — et des limites médicales clairement définies.</p>
-      </section>
-
-      <form className="card form" onSubmit={submit}>
-        <h2>{title}</h2>
+      <header className="l-top">
+        {onBack ? <button type="button" className="wordmark" onClick={onBack}>Yaram</button> : <span className="wordmark">Yaram</span>}
+      </header>
+      <form className="auth-form" onSubmit={submit}>
+        <h1 className="stretch stretch-sm">{title}</h1>
+        <p className="lead">{intro}</p>
         {mode === 'signup' && (
           <Field label="Prénom"><input required value={name} onChange={(e) => setName(e.target.value)} autoComplete="given-name" /></Field>
         )}
@@ -82,25 +88,22 @@ export function Auth({ db, recovery = false, onDemo, onPasswordSet }: {
         )}
         {error && <p className="error" role="alert">{error}</p>}
         {info && <p className="note" role="status">{info}</p>}
-        <button className="btn" disabled={busy}>{busy ? 'Un instant…' : title}</button>
+        <button className="btn btn-large" disabled={busy}>{busy ? 'Un instant…' : action}</button>
 
         {mode !== 'new-password' && (
           <div className="auth-links">
             {mode === 'signin' ? (
               <>
-                <button type="button" className="link" onClick={() => setMode('signup')}>Créer un compte</button>
-                <button type="button" className="link" onClick={() => setMode('reset')}>Mot de passe oublié ?</button>
+                <button type="button" className="link-quiet" onClick={() => setMode('signup')}>Pas encore de compte ? Inscris-toi</button>
+                <button type="button" className="link-quiet" onClick={() => setMode('reset')}>Mot de passe oublié</button>
               </>
             ) : (
-              <button type="button" className="link" onClick={() => setMode('signin')}>J’ai déjà un compte</button>
+              <button type="button" className="link-quiet" onClick={() => setMode('signin')}>J’ai déjà un compte</button>
             )}
           </div>
         )}
       </form>
 
-      <p className="center">
-        <button type="button" className="btn-ghost" onClick={onDemo}>Explorer la démo sans compte</button>
-      </p>
     </div>
   );
 }

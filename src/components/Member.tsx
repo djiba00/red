@@ -95,7 +95,7 @@ function Dashboard({ profile, unlocked, onGo, onUpdate }: {
           </div>
           <div className="day-pill">Jour {day}<small>/ 90</small></div>
         </div>
-        <p className="eyebrow">Mon objectif — {GOAL_LABEL[profile.goal]}</p>
+        <p className="goal-label">Objectif : {GOAL_LABEL[profile.goal].toLowerCase()}</p>
         <h2 className="goal">
           {profile.targetWeightKg ? <>{fmt(profile.weights[0]?.kg ?? profile.weightKg)} → {fmt(profile.targetWeightKg)} kg</> : `${fmt(current)} kg`}
         </h2>
