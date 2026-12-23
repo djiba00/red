@@ -69,6 +69,33 @@
   $('#modal').addEventListener('click', (e) => { if (e.target.id === 'modal' || e.target.closest('.modal-close')) closeModal(); });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeModal(); });
 
+  /** Boîte de confirmation intégrée (remplace window.confirm). Résout true/false. */
+  function ask(message, { ok = 'Confirmer', cancel = 'Annuler', danger = false } = {}) {
+    return new Promise((resolve) => {
+      const el = document.createElement('div');
+      el.className = 'modal confirm';
+      el.innerHTML = `<div class="modal-box" role="alertdialog" aria-modal="true">
+        <p class="confirm-text"></p>
+        <div class="btn-group" style="justify-content:flex-end">
+          <button type="button" class="btn ghost" data-r="0"></button>
+          <button type="button" class="btn ${danger ? '' : 'ok'}" data-r="1"></button>
+        </div></div>`;
+      el.querySelector('.confirm-text').textContent = message;
+      el.querySelector('[data-r="0"]').textContent = cancel;
+      el.querySelector('[data-r="1"]').textContent = ok;
+      const done = (v) => { el.remove(); document.removeEventListener('keydown', key, true); resolve(v); };
+      const key = (e) => { if (e.key === 'Escape') { e.stopPropagation(); done(false); } };
+      el.addEventListener('click', (e) => {
+        if (e.target === el) done(false);
+        const b = e.target.closest('[data-r]');
+        if (b) done(b.dataset.r === '1');
+      });
+      document.addEventListener('keydown', key, true);
+      document.body.appendChild(el);
+      el.querySelector('[data-r="1"]').focus();
+    });
+  }
+
   const formData = (form) => Object.fromEntries(new FormData(form).entries());
   const spinner = () => { app.innerHTML = '<div class="spinner" aria-label="Chargement"></div>'; };
 
@@ -300,7 +327,7 @@
           <dt>Statut</dt><dd>${badge(LABELS.status, b.status)} ${badge(LABELS.payment, b.payment_status)}</dd>
         </dl>
       </div>
-      <div class="mt no-print"><button class="btn outline" onclick="window.print()">Imprimer</button></div>`;
+      <div class="mt no-print"><button class="btn outline print-btn" onclick="window.print()">Imprimer</button></div>`;
   }
 
   // =================================================================
@@ -513,12 +540,12 @@
     if (bc) bc.onclick = () => busy(bc, async () => { await api('PATCH', `/api/bookings/${id}/status`, { status: 'confirmee' }); done('Réservation confirmée.'); });
     const bx = $('#b-cancel', box);
     if (bx) {
-      bx.onclick = () => {
+      bx.onclick = async () => {
         let refund = false;
         if (b.payment_status === 'paye') {
-          refund = confirm(`Cette réservation a été payée (${money(b.amount)}).\n\nOK : annuler ET enregistrer un remboursement en dépense.\nAnnuler : ne rien faire.`);
+          refund = await ask(`Cette réservation a été payée (${money(b.amount)}). L'annuler enregistrera un remboursement de ce montant en dépense.`, { ok: 'Annuler et rembourser', cancel: 'Garder la réservation', danger: true });
           if (!refund) return;
-        } else if (!confirm('Annuler cette réservation ? Le créneau sera libéré.')) return;
+        } else if (!(await ask('Annuler cette réservation ? Le créneau sera libéré.', { ok: 'Annuler la réservation', cancel: 'Garder', danger: true }))) return;
         busy(bx, async () => { await api('PATCH', `/api/bookings/${id}/status`, { status: 'annulee', refund }); done('Réservation annulée.'); });
       };
     }
@@ -700,8 +727,8 @@
         <div class="btn-group no-print">
           <a class="btn ghost sm" href="#/admin/comptabilite?mois=${addMonths(month, -1)}&onglet=${tab}">‹ Mois précédent</a>
           <a class="btn ghost sm" href="#/admin/comptabilite?mois=${addMonths(month, 1)}&onglet=${tab}">Mois suivant ›</a>
-          <a class="btn outline sm" href="/api/reports/monthly.csv?month=${month}">Exporter (CSV / Excel)</a>
-          <button class="btn outline sm" onclick="window.print()">Imprimer</button>
+          <a class="btn outline sm csv-link" href="/api/reports/monthly.csv?month=${month}">Exporter (CSV / Excel)</a>
+          <button class="btn outline sm print-btn" onclick="window.print()">Imprimer</button>
           ${isAdmin() ? (closed ? '<button class="btn ghost sm" id="reopen">Rouvrir le mois</button>' : '<button class="btn sm" id="close">Clôturer le mois</button>') : ''}
         </div>
       </div>
@@ -721,15 +748,15 @@
     $$('[data-tab]').forEach((b) => { b.onclick = () => go(`/admin/comptabilite?mois=${month}&onglet=${b.dataset.tab}`); });
     const cl = $('#close');
     if (cl) {
-      cl.onclick = () => {
-        if (!confirm(`Clôturer ${monthLabel(month)} ?\n\nAucune opération ne pourra plus être ajoutée ou supprimée sur ce mois.`)) return;
+      cl.onclick = async () => {
+        if (!(await ask(`Clôturer ${monthLabel(month)} ? Aucune opération ne pourra plus être ajoutée ou supprimée sur ce mois.`, { ok: 'Clôturer le mois' }))) return;
         busy(cl, async () => { await api('POST', '/api/closures', { month }); toast('Mois clôturé.'); viewAccounting(); });
       };
     }
     const ro = $('#reopen');
     if (ro) {
-      ro.onclick = () => {
-        if (!confirm('Rouvrir ce mois ? Cette opération est tracée dans le journal.')) return;
+      ro.onclick = async () => {
+        if (!(await ask('Rouvrir ce mois ? Cette opération est tracée dans le journal.', { ok: 'Rouvrir', danger: true }))) return;
         busy(ro, async () => { await api('DELETE', `/api/closures/${month}`); toast('Mois rouvert.'); viewAccounting(); });
       };
     }
@@ -793,8 +820,8 @@
         };
       }
       $$('[data-del]').forEach((b) => {
-        b.onclick = () => {
-          if (!confirm('Supprimer définitivement cette opération ? La suppression est tracée dans le journal.')) return;
+        b.onclick = async () => {
+          if (!(await ask('Supprimer définitivement cette opération ? La suppression est tracée dans le journal.', { ok: 'Supprimer', danger: true }))) return;
           busy(b, async () => { await api('DELETE', `/api/transactions/${b.dataset.del}`); toast('Opération supprimée.'); viewAccounting(); });
         };
       });
@@ -829,7 +856,7 @@
         <div class="btn-group no-print">
           <a class="btn ghost sm" href="#/admin/bilan?annee=${Number(year) - 1}">‹ ${Number(year) - 1}</a>
           <a class="btn ghost sm" href="#/admin/bilan?annee=${Number(year) + 1}">${Number(year) + 1} ›</a>
-          <button class="btn outline sm" onclick="window.print()">Imprimer</button>
+          <button class="btn outline sm print-btn" onclick="window.print()">Imprimer</button>
         </div></div>
       ${statsRow([
         ['Recettes', money(r.total.recettes), '', 'pos'],

@@ -9,12 +9,17 @@
     "dev": "node --no-warnings --watch server/server.js",
     "test": "node --no-warnings --test test/*.test.js",
     "demo": "node --no-warnings scripts/demo.js",
-    "backup": "node --no-warnings scripts/backup.js"
+    "backup": "node --no-warnings scripts/backup.js",
+    "build:demo": "node demo/build.js"
   },
   "engines": {
     "node": ">=22.13"
   },
   "dependencies": {
     "express": "^4.21.2"
+  },
+  "devDependencies": {
+    "esbuild": "^0.24.2",
+    "sql.js": "^1.12.0"
   }
 }

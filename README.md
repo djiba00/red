@@ -77,10 +77,17 @@ Un mois clôturé ne peut plus être modifié (sauf réouverture par un administ
 - **Gestionnaire** : réservations, encaissements, saisie des opérations.
 - **Lecteur** : consultation seule de tout (maire, conseillers, contrôleur des comptes).
 
+## Démonstration en ligne
+
+`npm run build:demo` produit dans `dist-demo/` une version autonome de l'application : le code
+serveur tourne dans le navigateur (SQLite via sql.js) avec des données fictives, sans aucun serveur.
+Idéale pour présenter le projet ; les données restent dans le navigateur du visiteur.
+
 ## Structure
 ```
 server/   API Express + SQLite (db.js, app.js, services.js…)
 public/   Interface (HTML/CSS/JS sans framework)
-scripts/  demo.js – données de démonstration
+scripts/  données de démonstration, sauvegarde
+demo/     construction de la démonstration autonome
 test/     tests de l'API
 ```

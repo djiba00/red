@@ -215,6 +215,12 @@ tfoot td { font-weight: 700; border-top: 2px solid var(--red); }
 
 .modal { position: fixed; inset: 0; background: rgba(30, 0, 8, .45); display: grid; place-items: center; z-index: 50; padding: 1rem; }
 .modal[hidden] { display: none; }
+.modal.confirm { z-index: 55; }
+.modal.confirm .modal-box { max-width: 420px; }
+.confirm-text { margin: 0 0 1.25rem; font-size: 1rem; }
+.demo .print-btn, .demo .csv-link { display: none !important; }
+.demo-banner { background: var(--white); color: var(--red-dark); border-bottom: 1px solid var(--red-line); text-align: center; padding: .5rem 1rem; font-size: .88rem; }
+.demo-banner button { margin-left: .5rem; }
 .modal-box { background: var(--white); border-radius: var(--radius); padding: 1.5rem; width: 100%; max-width: 560px; max-height: 90vh; overflow: auto; position: relative; border-top: 6px solid var(--red); }
 .modal-close { position: absolute; right: .75rem; top: .5rem; border: 0; background: none; font-size: 1.6rem; cursor: pointer; color: var(--muted); }
 .toast { position: fixed; bottom: 1.25rem; left: 50%; transform: translateX(-50%) translateY(150%); background: var(--ink); color: var(--white); padding: .7rem 1.2rem; border-radius: 10px; transition: transform .25s; z-index: 60; max-width: 90vw; }
