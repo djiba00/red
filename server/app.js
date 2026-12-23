@@ -80,6 +80,8 @@ function createApp(db, { secureCookies = false, disableRateLimit = false } = {})
   // =====================================================================
   // PUBLIC
   // =====================================================================
+  app.get('/api/health', (_req, res) => res.json({ ok: true }));
+
   app.get('/api/public/info', wrap((_req, res) => {
     res.json({
       stadium_name: S.getSetting(db, 'stadium_name'),

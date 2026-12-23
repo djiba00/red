@@ -8,7 +8,8 @@
     "start": "node --no-warnings server/server.js",
     "dev": "node --no-warnings --watch server/server.js",
     "test": "node --no-warnings --test test/*.test.js",
-    "demo": "node --no-warnings scripts/demo.js"
+    "demo": "node --no-warnings scripts/demo.js",
+    "backup": "node --no-warnings scripts/backup.js"
   },
   "engines": {
     "node": ">=22.13"

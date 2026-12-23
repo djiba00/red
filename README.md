@@ -23,7 +23,31 @@ ou fixez-le au premier lancement avec `ADMIN_PASSWORD=... npm start`.
 Variables d'environnement : `PORT` (3000), `DB_FILE` (`data/stade.db`), `ADMIN_PASSWORD`,
 `COOKIE_SECURE=1` en production derrière HTTPS.
 
-Sauvegarde : il suffit de copier le fichier `data/stade.db`.
+## Sauvegarde
+
+```bash
+npm run backup       # crée data/backups/stade-AAAA-MM-JJ.db (garde les 30 dernières)
+```
+À lancer chaque jour, par exemple avec cron : `0 23 * * * cd /chemin/app && npm run backup`.
+Pour restaurer : arrêter l'application, remplacer `data/stade.db` par une sauvegarde, relancer.
+
+## Mise en ligne
+
+L'application tient dans un seul conteneur ; la base est un fichier à placer sur un disque persistant.
+
+**Avec Docker (VPS, serveur de la mairie…)**
+```bash
+docker build -t stade-fadiouf .
+docker run -d --name stade -p 80:3000 -v stade-data:/data \
+  -e ADMIN_PASSWORD='un-mot-de-passe-solide' --restart unless-stopped stade-fadiouf
+```
+
+**Sur un hébergeur (Render, Railway, Fly.io…)** : créer un service web à partir de ce dépôt
+(il détecte le `Dockerfile`), ajouter un **disque persistant monté sur `/data`**, puis définir
+`ADMIN_PASSWORD` et `COOKIE_SECURE=1`. Sans disque persistant, les données seraient perdues à chaque redémarrage.
+
+Toujours servir le site en **HTTPS** (fourni par l'hébergeur, ou Caddy / Nginx + Let's Encrypt sur un VPS).
+L'adresse `/api/health` permet de surveiller que le service répond.
 
 ## Fonctionnalités
 
